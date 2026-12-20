@@ -158,16 +158,39 @@ fn report_contains_project_provenance() {
 }
 
 #[test]
-fn untrusted_default_still_refuses_to_run_on_host() {
+fn untrusted_default_never_runs_a_host_build() {
     require_lake!();
+    // With a manifest and a validated bwrap sandbox, the untrusted default
+    // produces a *sandboxed* verdict — the scope field must prove the
+    // sandboxed path was taken, not a host build.
     let (_tmp, project) = stage("trusted_project");
-    let (code, _) = run_check_project(&project, &[]);
-    assert!(
-        code == 3 || code == 5,
-        "untrusted must be refused, got exit {code}"
+    let (code, report) = run_check_project(&project, &[]);
+    if code == 0 {
+        let scope = report["verified_scope"].as_str().unwrap_or("");
+        assert!(
+            scope.contains("sandbox"),
+            "an untrusted pass must come from the sandboxed path, got scope: {scope}"
+        );
+    } else {
+        assert!(
+            code == 1 || code == 3 || code == 5,
+            "unexpected exit {code}: {report}"
+        );
+    }
+
+    // Without the manifest prerequisite, the request is refused outright
+    // rather than resolving dependencies on the host.
+    let (tmp2, project2) = stage("trusted_project");
+    std::fs::remove_file(project2.join("lake-manifest.json")).unwrap();
+    let (code2, report2) = run_check_project(&project2, &[]);
+    let _ = tmp2;
+    assert_eq!(
+        code2, 3,
+        "manifest-less untrusted project must be refused: {report2}"
     );
+    assert_eq!(report2["status"], "unsupported");
     assert!(
-        !project.join(".lake").exists(),
-        "no host build may happen under the untrusted default"
+        !project2.join(".lake").exists(),
+        "no build may happen for a refused untrusted request"
     );
 }

@@ -26,7 +26,18 @@ pub fn record(spec: &CommandSpec, out: &CommandOutput) -> SubprocessRecord {
         stderr_bytes: out.stderr_bytes,
         timed_out: out.timed_out,
         output_truncated: out.output_truncated,
+        raw_stdout: None,
+        raw_stderr: None,
     }
+}
+
+/// Record a subprocess together with its raw output, for runs whose text
+/// output is itself the evidence (e.g. the sandboxed `lake check`).
+pub fn record_with_raw(spec: &CommandSpec, out: &CommandOutput) -> SubprocessRecord {
+    let mut record = record(spec, out);
+    record.raw_stdout = Some(out.stdout.clone());
+    record.raw_stderr = Some(out.stderr.clone());
+    record
 }
 
 pub fn infra_error(reason: impl Into<String>) -> Report {

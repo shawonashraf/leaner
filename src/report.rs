@@ -80,6 +80,12 @@ pub struct SubprocessRecord {
     pub stderr_bytes: u64,
     pub timed_out: bool,
     pub output_truncated: bool,
+    /// Raw output preserved when it is evidence in itself (e.g. the
+    /// sandboxed `lake check` run); already-capped by the runner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw_stdout: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw_stderr: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

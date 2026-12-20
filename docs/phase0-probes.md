@@ -45,7 +45,7 @@ as text, so structured diagnostics are collected by running
 | ID | Probe | Status |
 |----|-------|--------|
 | F1 | trusted project + candidate build with parseable diagnostics | PASS (above) |
-| F2 | sandbox blocks host marker write | bwrap present; security test to run in Phase 4 |
+| F2 | sandbox blocks host marker write | PASS (Phase 4): a malicious `initialize` block wrote `~/lean_verify_pwned_marker` under plain host `lake build` (threat confirmed) but wrote nothing under `lake check` / `lean-verify check-project --trust untrusted`; a malicious `lakefile.lean` was never evaluated on the host; Lake's sandbox uses bwrap `--unshare-all` (no network), `--clearenv`, read-only `/` with tmpfs over home dirs, and `--die-with-parent` (verified in the pinned toolchain's `Lake/CLI/Check.lean`) |
 | F3 | fake-adapter repair loop accepts only valid candidates | PASS (Phase 5): scripted invalid → `sorry` → valid candidates produced attempts [failed (Lean diagnostics), failed (denylist), formally_verified]; retry limit enforced; exhausted script reported as infrastructure error, not a failed proof |
 | F4 | bidirectional equivalence vs trusted reference | to run in Phase 6 |
 

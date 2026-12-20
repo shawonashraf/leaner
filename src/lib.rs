@@ -15,4 +15,5 @@ pub mod model;
 pub mod report;
 pub mod request;
 pub mod runner;
+pub mod sandbox;
 pub mod workspace;

@@ -9,7 +9,7 @@ use clap::Parser;
 use lean_verify::candidate::{check_candidate, CandidateInput};
 use lean_verify::check::check_project;
 use lean_verify::cli::{Cli, Commands};
-use lean_verify::report::{Report, Status, EXIT_SANDBOX_UNAVAILABLE};
+use lean_verify::report::{Report, Status};
 use lean_verify::request::{self, Mode, Request, Trust};
 use lean_verify::runner::ProcessRunner;
 
@@ -106,13 +106,18 @@ fn execute(
                 }
             }
         }
-        // Untrusted input is never run on the host. No sandbox has been
-        // validated yet, so the only honest answer is a refusal.
-        (_, Trust::Untrusted) | (_, Trust::Auto) => (
+        // Untrusted input is never run on the host. check-project goes
+        // through Lake's bwrap sandbox when the required capabilities are
+        // present; candidate checking inside the sandbox is not yet
+        // implemented and is refused rather than silently weakened.
+        (Mode::CheckProject, Trust::Untrusted) | (Mode::CheckProject, Trust::Auto) => {
+            lean_verify::sandbox::check_project_untrusted(request, &ProcessRunner)
+        }
+        (Mode::FormalizeAndCheck, Trust::Untrusted) | (Mode::FormalizeAndCheck, Trust::Auto) => (
             Report::new(Status::Unsupported).with_reason(
-                "no validated sandbox is available; refusing to run untrusted code on the host",
+                "untrusted candidate checking is not yet implemented (a lake comparator integration is planned); refusing to run untrusted code on the host",
             ),
-            EXIT_SANDBOX_UNAVAILABLE as u8,
+            Status::Unsupported.exit_code() as u8,
         ),
     }
 }
