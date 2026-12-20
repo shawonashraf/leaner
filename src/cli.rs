@@ -39,6 +39,10 @@ pub enum Commands {
         criteria: Option<PathBuf>,
         #[arg(long, default_value = "fake")]
         model: String,
+        /// Script file for the fake model adapter: a JSON array whose
+        /// entries are served as successive raw model responses.
+        #[arg(long)]
+        model_script: Option<PathBuf>,
         /// Check a candidate file directly instead of asking a model. The
         /// candidate is still untrusted input and goes through the same
         /// denylist, elaboration, and axiom audit.

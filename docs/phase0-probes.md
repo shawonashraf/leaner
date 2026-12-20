@@ -46,7 +46,7 @@ as text, so structured diagnostics are collected by running
 |----|-------|--------|
 | F1 | trusted project + candidate build with parseable diagnostics | PASS (above) |
 | F2 | sandbox blocks host marker write | bwrap present; security test to run in Phase 4 |
-| F3 | fake-adapter repair loop accepts only valid candidates | to run in Phase 5 |
+| F3 | fake-adapter repair loop accepts only valid candidates | PASS (Phase 5): scripted invalid → `sorry` → valid candidates produced attempts [failed (Lean diagnostics), failed (denylist), formally_verified]; retry limit enforced; exhausted script reported as infrastructure error, not a failed proof |
 | F4 | bidirectional equivalence vs trusted reference | to run in Phase 6 |
 
 ## Product decisions (brief §11 defaults; user instructed to start implementing)
