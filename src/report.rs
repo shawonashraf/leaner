@@ -1,8 +1,13 @@
 //! Report contract: the machine-readable verdict. Statuses are kept separate
 //! per the brief: formal verification and semantic alignment are never
-//! collapsed into one ambiguous boolean.
+//! collapsed into one ambiguous boolean. Every subprocess is recorded with
+//! its argument vector, exit code, duration, and output sizes so a result
+//! can be reproduced.
 
 use serde::Serialize;
+
+use crate::diagnostics::Diagnostic;
+use crate::workspace::Workspace;
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -42,6 +47,59 @@ impl Status {
 pub const EXIT_SANDBOX_UNAVAILABLE: i32 = 5;
 
 #[derive(Debug, Clone, Serialize)]
+pub struct ProjectInfo {
+    pub root: String,
+    pub name: String,
+    pub toolchain: String,
+    pub lakefile: String,
+    pub source_hash: String,
+    pub modules: Vec<String>,
+}
+
+impl From<(&Workspace, String)> for ProjectInfo {
+    fn from((ws, hash): (&Workspace, String)) -> Self {
+        ProjectInfo {
+            root: ws.root.to_string_lossy().into_owned(),
+            name: ws.name.clone(),
+            toolchain: ws.toolchain.clone(),
+            lakefile: format!("{:?}", ws.lakefile).to_lowercase(),
+            source_hash: hash,
+            modules: ws.modules.iter().map(|m| m.name.clone()).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SubprocessRecord {
+    pub program: String,
+    pub args: Vec<String>,
+    pub cwd: String,
+    pub exit_code: Option<i32>,
+    pub duration_ms: u128,
+    pub stdout_bytes: u64,
+    pub stderr_bytes: u64,
+    pub timed_out: bool,
+    pub output_truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Checks {
+    pub project_build: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lean_acceptance: Option<String>,
+    pub error_count: usize,
+    pub warning_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AttemptRecord {
+    pub attempt: u32,
+    pub result: String,
+    pub reason: String,
+    pub diagnostic_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct Report {
     pub schema_version: u32,
     pub status: Status,
@@ -52,7 +110,19 @@ pub struct Report {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<ProjectInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checks: Option<Checks>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub semantic_alignment: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub diagnostics: Vec<Diagnostic>,
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub subprocesses: Vec<SubprocessRecord>,
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub attempts: Vec<AttemptRecord>,
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub limitations: Vec<String>,
 }
 
 impl Report {
@@ -63,7 +133,13 @@ impl Report {
             verification_level: None,
             verified_scope: None,
             reason: None,
+            project: None,
+            checks: None,
             semantic_alignment: None,
+            diagnostics: Vec::new(),
+            subprocesses: Vec::new(),
+            attempts: Vec::new(),
+            limitations: Vec::new(),
         }
     }
 

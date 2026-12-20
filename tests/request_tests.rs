@@ -214,7 +214,6 @@ fn untrusted_is_default_trust() {
 fn spec_file_and_criteria_file_loadable() {
     // The CLI reads a text spec and a criteria JSON file and converts them
     // into the canonical request structure.
-    let dir = TempDir::new().unwrap();
     let mut spec = tempfile::NamedTempFile::new().unwrap();
     writeln!(spec, "Reversing a list twice returns the original list.").unwrap();
     let mut criteria = tempfile::NamedTempFile::new().unwrap();

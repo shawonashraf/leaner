@@ -1,0 +1,162 @@
+//! Project discovery. The workspace layout is read purely as data: no Lake
+//! configuration is evaluated and no project code is executed here.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum WorkspaceError {
+    #[error("cannot read '{path}': {source}")]
+    Read {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("lakefile.toml in '{0}' has no package name")]
+    MissingPackageName(PathBuf),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LakefileKind {
+    Toml,
+    Lean,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ModuleInfo {
+    /// Dotted module name, e.g. "TrustedProject.Basic".
+    pub name: String,
+    /// Path relative to the project root.
+    pub rel_path: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Workspace {
+    pub root: PathBuf,
+    pub name: String,
+    /// Contents of lean-toolchain, e.g. "leanprover/lean4:v4.37.1".
+    pub toolchain: String,
+    pub lakefile: LakefileKind,
+    pub modules: Vec<ModuleInfo>,
+}
+
+/// Upper bound on modules elaborated for diagnostics in one run.
+pub const MAX_MODULES: usize = 100;
+
+pub fn discover(root: &Path) -> Result<Workspace, WorkspaceError> {
+    let toolchain = std::fs::read_to_string(root.join("lean-toolchain"))
+        .map_err(|source| WorkspaceError::Read {
+            path: root.join("lean-toolchain"),
+            source,
+        })?
+        .trim()
+        .to_string();
+
+    let (name, lakefile) = if root.join("lakefile.toml").is_file() {
+        let text = std::fs::read_to_string(root.join("lakefile.toml")).map_err(|source| {
+            WorkspaceError::Read {
+                path: root.join("lakefile.toml"),
+                source,
+            }
+        })?;
+        let value: toml::Value =
+            toml::from_str(&text).unwrap_or(toml::Value::Table(Default::default()));
+        let name = value
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .ok_or_else(|| WorkspaceError::MissingPackageName(root.to_path_buf()))?;
+        (name, LakefileKind::Toml)
+    } else {
+        // A lakefile.lean cannot be inspected without executing it, so the
+        // directory name is used as a label and the kind is recorded honestly.
+        let name = root
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "unknown".to_string());
+        (name, LakefileKind::Lean)
+    };
+
+    let mut modules = Vec::new();
+    collect_modules(root, root, &mut modules)?;
+    modules.sort_by(|a, b| a.name.cmp(&b.name));
+    modules.truncate(MAX_MODULES);
+
+    Ok(Workspace {
+        root: root.to_path_buf(),
+        name,
+        toolchain,
+        lakefile,
+        modules,
+    })
+}
+
+fn collect_modules(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<ModuleInfo>,
+) -> Result<(), WorkspaceError> {
+    let entries = std::fs::read_dir(dir).map_err(|source| WorkspaceError::Read {
+        path: dir.to_path_buf(),
+        source,
+    })?;
+    for entry in entries {
+        let entry = entry.map_err(|source| WorkspaceError::Read {
+            path: dir.to_path_buf(),
+            source,
+        })?;
+        let path = entry.path();
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        // Never descend into build outputs or hide files.
+        if name == ".lake" || name.starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            collect_modules(root, &path, out)?;
+        } else if name.ends_with(".lean") && name != "lakefile.lean" {
+            let rel = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
+            let module_name = rel
+                .with_extension("")
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(".");
+            out.push(ModuleInfo {
+                name: module_name,
+                rel_path: rel,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Content hash over the toolchain pin, lakefile, and every module source,
+/// so a report can be tied to exact inputs. Format: "sha256:<hex>".
+pub fn source_hash(workspace: &Workspace) -> Result<String, WorkspaceError> {
+    let mut files: Vec<PathBuf> = vec![
+        workspace.root.join("lean-toolchain"),
+        workspace.root.join("lakefile.toml"),
+        workspace.root.join("lakefile.lean"),
+    ];
+    files.retain(|p| p.is_file());
+    for module in &workspace.modules {
+        files.push(workspace.root.join(&module.rel_path));
+    }
+    files.sort();
+
+    let mut hasher = Sha256::new();
+    for file in files {
+        let rel = file.strip_prefix(&workspace.root).unwrap_or(&file);
+        hasher.update(rel.to_string_lossy().as_bytes());
+        let contents = std::fs::read(&file).map_err(|source| WorkspaceError::Read {
+            path: file.clone(),
+            source,
+        })?;
+        hasher.update(&contents);
+    }
+    Ok(format!("sha256:{:x}", hasher.finalize()))
+}

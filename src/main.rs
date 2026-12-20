@@ -6,47 +6,63 @@
 use std::process::ExitCode;
 
 use clap::Parser;
+use lean_verify::check::check_project;
 use lean_verify::cli::{Cli, Commands};
 use lean_verify::report::{Report, Status, EXIT_SANDBOX_UNAVAILABLE};
 use lean_verify::request::{self, Mode, Request, Trust};
+use lean_verify::runner::ProcessRunner;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    match run(cli) {
-        Ok(code) => ExitCode::from(code as u8),
-        Err(code) => ExitCode::from(code as u8),
-    }
+    let code = run(cli);
+    ExitCode::from(code)
 }
 
-fn run(cli: Cli) -> Result<u8, u8> {
-    let (request, json) = build_request(&cli).map_err(|err| {
-        eprintln!("error: {err}");
-        2u8
-    })?;
+fn run(cli: Cli) -> u8 {
+    let (request, json) = match build_request(&cli) {
+        Ok(v) => v,
+        Err(err) => {
+            eprintln!("error: {err}");
+            return 2;
+        }
+    };
 
     if let Err(err) = request.validate() {
         eprintln!("error: {err}");
-        return Err(2);
+        return 2;
     }
 
-    // Phase 1 delivers CLI and request validation only. No project code is
-    // executed yet; every valid request is refused with an honest status
-    // until the runner (Phase 2) and sandbox (Phase 4) exist.
-    let report = match request.trust {
-        Trust::Trusted => Report::new(Status::Unsupported)
-            .with_reason("trusted runner is not yet implemented; no project code was executed"),
-        Trust::Untrusted | Trust::Auto => Report::new(Status::Unsupported).with_reason(
-            "no validated sandbox is available; refusing to run untrusted code on the host",
-        ),
-    };
-    let code = if matches!(request.trust, Trust::Trusted) {
-        report.status.exit_code()
-    } else {
-        EXIT_SANDBOX_UNAVAILABLE
-    };
-
+    let (report, code) = execute(&request);
     emit(&report, json);
-    Ok(code as u8)
+    code
+}
+
+fn execute(request: &Request) -> (Report, u8) {
+    match (request.mode, request.trust) {
+        // Trusted mode is explicit caller approval to run project code on
+        // the host. The runner still scrubs the environment and enforces
+        // timeouts and output caps.
+        (Mode::CheckProject, Trust::Trusted) => {
+            let report = check_project(request, &ProcessRunner);
+            let code = report.status.exit_code();
+            (report, code as u8)
+        }
+        // Untrusted input is never run on the host. No sandbox has been
+        // validated yet, so the only honest answer is a refusal.
+        (_, Trust::Untrusted) | (_, Trust::Auto) => (
+            Report::new(Status::Unsupported).with_reason(
+                "no validated sandbox is available; refusing to run untrusted code on the host",
+            ),
+            EXIT_SANDBOX_UNAVAILABLE as u8,
+        ),
+        // The model pipeline arrives in a later phase; refuse honestly now.
+        (Mode::FormalizeAndCheck, Trust::Trusted) => (
+            Report::new(Status::Unsupported).with_reason(
+                "the model adapter and formalization loop are not yet implemented; no candidate was generated or executed",
+            ),
+            Status::Unsupported.exit_code() as u8,
+        ),
+    }
 }
 
 fn build_request(cli: &Cli) -> Result<(Request, bool), String> {
@@ -113,6 +129,9 @@ fn emit(report: &Report, json: bool) {
         eprintln!("status: {:?}", report.status);
         if let Some(reason) = &report.reason {
             eprintln!("reason: {reason}");
+        }
+        for limitation in &report.limitations {
+            eprintln!("limitation: {limitation}");
         }
     }
 }
