@@ -17,6 +17,9 @@ pub struct Cli {
     pub command: Commands,
 }
 
+// The formalize-and-check variant carries many options by nature; the size
+// difference is inherent to the CLI surface, not a hot path.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
 pub enum Commands {
     /// Verify an existing Lake project under an explicit policy and scope.
@@ -52,6 +55,16 @@ pub enum Commands {
         /// are not restricted (configure this in strict deployments).
         #[arg(long = "allowed-import")]
         allowed_imports: Vec<String>,
+        /// Trusted reference statements (challenge) for semantic alignment
+        /// via lake comparator. The candidate is checked against these
+        /// statements with its build sandboxed.
+        #[arg(long)]
+        reference: Option<PathBuf>,
+        /// Caller-asserted human approval record (e.g. "reviewer=alice
+        /// ticket=SEC-123"). Upgrades a formal pass to `verified`; never
+        /// rescues a formal failure.
+        #[arg(long)]
+        human_approval: Option<String>,
         #[arg(long, value_enum, default_value_t = TrustArg::Untrusted)]
         trust: TrustArg,
         #[arg(long)]

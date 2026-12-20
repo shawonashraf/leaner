@@ -76,6 +76,8 @@ fn make_request(project: &Path, max_attempts: u32) -> Request {
             max_output_bytes: 10 * 1024 * 1024,
         },
         output_dir: None,
+        reference_statement: None,
+        human_approval: None,
     }
 }
 

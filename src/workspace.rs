@@ -134,6 +134,57 @@ fn collect_modules(
     Ok(())
 }
 
+/// Copy a project tree into a disposable workspace, excluding `.lake`
+/// build outputs. The caller's project is never modified.
+pub fn copy_project_excluding_build(src: &Path, dst: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+    for entry in std::fs::read_dir(src).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if entry.file_name() == ".lake" {
+            continue;
+        }
+        let target = dst.join(entry.file_name());
+        if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+            copy_project_excluding_build(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), &target).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// Determine the library root directory (the directory holding the
+/// project's modules) from the discovered module layout. Projects whose
+/// modules all live at the root have no directory root and return None.
+pub fn lib_root_dir(workspace: &Workspace) -> Option<String> {
+    workspace.modules.iter().find_map(|m| {
+        let mut components = m.rel_path.components();
+        let first = components
+            .next()?
+            .as_os_str()
+            .to_string_lossy()
+            .into_owned();
+        if components.next().is_some() {
+            Some(first)
+        } else {
+            None
+        }
+    })
+}
+
+/// Find the root module file (a `.lean` file at the project root that is
+/// not the lakefile).
+pub fn root_module_file(workspace: &Workspace) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(&workspace.root).ok()?;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".lean") && name != "lakefile.lean" && entry.path().is_file() {
+            return Some(entry.path());
+        }
+    }
+    None
+}
+
 /// Content hash over the toolchain pin, lakefile, and every module source,
 /// so a report can be tied to exact inputs. Format: "sha256:<hex>".
 pub fn source_hash(workspace: &Workspace) -> Result<String, WorkspaceError> {

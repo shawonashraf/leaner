@@ -6,10 +6,11 @@
 use std::process::ExitCode;
 
 use clap::Parser;
-use lean_verify::candidate::{check_candidate, CandidateInput};
+use lean_verify::candidate::{check_candidate_untrusted, CandidateInput};
 use lean_verify::check::check_project;
 use lean_verify::cli::{Cli, Commands};
-use lean_verify::report::{Report, Status};
+use lean_verify::formalize::{apply_human_approval, evaluate_attempt, formalize_and_check};
+use lean_verify::report::{AttemptRecord, Report, Status};
 use lean_verify::request::{self, Mode, Request, Trust};
 use lean_verify::runner::ProcessRunner;
 
@@ -53,72 +54,98 @@ fn execute(
             let code = report.status.exit_code();
             (report, code as u8)
         }
-        (Mode::FormalizeAndCheck, Trust::Trusted) => {
-            match candidate {
-                Some(input) => {
-                    let report = check_candidate(request, input, &ProcessRunner);
-                    let code = report.status.exit_code();
-                    (report, code as u8)
-                }
-                None => {
-                    // Model-driven formalization loop. Only the fake adapter
-                    // exists in the MVP; a real HTTP provider would
-                    // implement the same ModelAdapter trait.
-                    let model_name = match &cli_model {
-                        Some(name) => name.as_str(),
-                        None => "fake",
-                    };
-                    let mut model: Box<dyn lean_verify::model::ModelAdapter> = match model_name {
-                        "fake" => {
-                            let Some(script) = &cli_model_script else {
-                                return (
-                                    Report::new(Status::Error).with_reason(
-                                        "model 'fake' requires --model-script <file.json>",
-                                    ),
-                                    2,
-                                );
-                            };
-                            match lean_verify::model::FakeModel::from_script_file(script) {
-                                Ok(m) => Box::new(m),
-                                Err(e) => {
-                                    return (
-                                        Report::new(Status::Error).with_reason(e.to_string()),
-                                        2,
-                                    )
-                                }
+        (Mode::FormalizeAndCheck, Trust::Trusted) => match candidate {
+            Some(input) => {
+                // Single direct attempt through the same per-attempt path
+                // the model loop uses (reference check when configured).
+                let source = input.source.clone();
+                let mut report = evaluate_attempt(request, &source, input.attempt, &ProcessRunner);
+                let result = match report.status {
+                    Status::Verified => "verified",
+                    Status::FormallyVerified => "formally_verified",
+                    Status::Failed => "failed",
+                    Status::Unverified => "unverified",
+                    _ => "error",
+                };
+                report.attempts = vec![AttemptRecord {
+                    attempt: input.attempt,
+                    result: result.to_string(),
+                    reason: report.reason.clone().unwrap_or_default(),
+                    diagnostic_count: report.diagnostics.len(),
+                }];
+                let code = report.status.exit_code();
+                (report, code as u8)
+            }
+            None => {
+                // Model-driven formalization loop. Only the fake adapter
+                // exists in the MVP; a real HTTP provider would implement
+                // the same ModelAdapter trait.
+                let model_name = cli_model.as_deref().unwrap_or("fake");
+                let mut model: Box<dyn lean_verify::model::ModelAdapter> = match model_name {
+                    "fake" => {
+                        let Some(script) = &cli_model_script else {
+                            return (
+                                Report::new(Status::Error).with_reason(
+                                    "model 'fake' requires --model-script <file.json>",
+                                ),
+                                2,
+                            );
+                        };
+                        match lean_verify::model::FakeModel::from_script_file(script) {
+                            Ok(m) => Box::new(m),
+                            Err(e) => {
+                                return (Report::new(Status::Error).with_reason(e.to_string()), 2)
                             }
                         }
-                        other => {
-                            return (
-                                Report::new(Status::Error)
-                                    .with_reason(format!("unknown model adapter '{other}'")),
-                                2,
-                            )
-                        }
-                    };
-                    let report = lean_verify::formalize::formalize_and_check(
-                        request,
-                        model.as_mut(),
-                        &ProcessRunner,
-                    );
-                    let code = report.status.exit_code();
-                    (report, code as u8)
-                }
+                    }
+                    other => {
+                        return (
+                            Report::new(Status::Error)
+                                .with_reason(format!("unknown model adapter '{other}'")),
+                            2,
+                        )
+                    }
+                };
+                let report = formalize_and_check(request, model.as_mut(), &ProcessRunner);
+                let code = report.status.exit_code();
+                (report, code as u8)
             }
-        }
-        // Untrusted input is never run on the host. check-project goes
-        // through Lake's bwrap sandbox when the required capabilities are
-        // present; candidate checking inside the sandbox is not yet
-        // implemented and is refused rather than silently weakened.
+        },
+        // Untrusted input never runs on the host.
         (Mode::CheckProject, Trust::Untrusted) | (Mode::CheckProject, Trust::Auto) => {
             lean_verify::sandbox::check_project_untrusted(request, &ProcessRunner)
         }
-        (Mode::FormalizeAndCheck, Trust::Untrusted) | (Mode::FormalizeAndCheck, Trust::Auto) => (
-            Report::new(Status::Unsupported).with_reason(
-                "untrusted candidate checking is not yet implemented (a lake comparator integration is planned); refusing to run untrusted code on the host",
-            ),
-            Status::Unsupported.exit_code() as u8,
-        ),
+        (Mode::FormalizeAndCheck, Trust::Untrusted) | (Mode::FormalizeAndCheck, Trust::Auto) => {
+            // The reference check via lake comparator assumes a trusted
+            // project configuration, so it is not offered here.
+            if request.reference_statement.is_some() {
+                return (
+                    Report::new(Status::Unsupported).with_reason(
+                        "the reference check via lake comparator assumes a trusted project configuration; it is not offered for untrusted projects",
+                    ),
+                    Status::Unsupported.exit_code() as u8,
+                );
+            }
+            match candidate {
+                Some(input) => {
+                    let (report, code) =
+                        check_candidate_untrusted(request, input, &ProcessRunner);
+                    let report = apply_human_approval(request, report);
+                    let code = if report.status.exit_code() != code as i32 {
+                        report.status.exit_code() as u8
+                    } else {
+                        code
+                    };
+                    (report, code)
+                }
+                None => (
+                    Report::new(Status::Unsupported).with_reason(
+                        "untrusted model-driven formalization is not implemented; pass --candidate to check a file sandboxed",
+                    ),
+                    Status::Unsupported.exit_code() as u8,
+                ),
+            }
+        }
     }
 }
 
@@ -148,6 +175,8 @@ fn build_request(cli: &Cli) -> Result<BuiltRequest, String> {
                 forbidden_constructs: Vec::new(),
                 limits: Default::default(),
                 output_dir: None,
+                reference_statement: None,
+                human_approval: None,
             },
             *json,
             None,
@@ -162,6 +191,8 @@ fn build_request(cli: &Cli) -> Result<BuiltRequest, String> {
             model_script,
             candidate,
             allowed_imports,
+            reference,
+            human_approval,
             trust,
             output_dir,
             json,
@@ -173,6 +204,13 @@ fn build_request(cli: &Cli) -> Result<BuiltRequest, String> {
                     .map_err(|e| format!("cannot read criteria file {}: {e}", path.display()))?,
                 None => Vec::new(),
             };
+            let reference_statement =
+                match reference {
+                    Some(path) => Some(std::fs::read_to_string(path).map_err(|e| {
+                        format!("cannot read reference file {}: {e}", path.display())
+                    })?),
+                    None => None,
+                };
             let candidate_input = match candidate {
                 Some(path) => {
                     let source = std::fs::read_to_string(path).map_err(|e| {
@@ -198,6 +236,8 @@ fn build_request(cli: &Cli) -> Result<BuiltRequest, String> {
                     forbidden_constructs: Vec::new(),
                     limits: Default::default(),
                     output_dir: output_dir.clone(),
+                    reference_statement,
+                    human_approval: human_approval.clone(),
                 },
                 *json,
                 candidate_input,

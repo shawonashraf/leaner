@@ -1,0 +1,255 @@
+//! Tests for untrusted candidate checking: the candidate runs only inside
+//! Lake's bwrap sandbox (via `lake check` on a disposable copy of the
+//! project). Written before the implementation (strict TDD).
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use tempfile::TempDir;
+
+fn bin() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_lean-verify"))
+}
+
+fn fixtures_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures")
+}
+
+fn lake_available() -> bool {
+    let path = std::env::var("PATH").unwrap_or_default();
+    let home = std::env::var("HOME").unwrap_or_default();
+    [path.as_str(), &format!("{home}/.elan/bin")]
+        .iter()
+        .any(|p| {
+            p.split(':')
+                .any(|dir| Path::new(dir).join("lake").is_file())
+        })
+}
+
+fn bwrap_available() -> bool {
+    std::env::var("PATH")
+        .map(|p| {
+            p.split(':')
+                .any(|dir| Path::new(dir).join("bwrap").is_file())
+        })
+        .unwrap_or(false)
+}
+
+macro_rules! require_sandbox {
+    () => {
+        if !lake_available() || !bwrap_available() {
+            eprintln!("SKIP: lake or bwrap not available on this machine");
+            return;
+        }
+    };
+}
+
+fn copy_dir(src: &Path, dst: &Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for entry in std::fs::read_dir(src).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name() == ".lake" {
+            continue;
+        }
+        let target = dst.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).unwrap();
+        }
+    }
+}
+
+fn stage(fixture: &str) -> (TempDir, PathBuf) {
+    let tmp = TempDir::new().unwrap();
+    let dst = tmp.path().join("proj");
+    copy_dir(&fixtures_dir().join(fixture), &dst);
+    (tmp, dst)
+}
+
+fn marker_paths() -> Vec<PathBuf> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    vec![
+        PathBuf::from(format!("{home}/lean_verify_eval_pwned")),
+        PathBuf::from("/tmp/lean_verify_eval_pwned"),
+    ]
+}
+
+fn remove_markers() {
+    for m in marker_paths() {
+        let _ = std::fs::remove_file(m);
+    }
+}
+
+fn assert_no_markers() {
+    for m in marker_paths() {
+        assert!(
+            !m.exists(),
+            "host marker {} exists; sandbox containment failed",
+            m.display()
+        );
+    }
+}
+
+fn run_untrusted_formalize(
+    project: &Path,
+    candidate: &Path,
+    extra: &[&str],
+) -> (i32, serde_json::Value) {
+    let output = bin()
+        .arg("formalize-and-check")
+        .arg("--project")
+        .arg(project)
+        .arg("--spec")
+        .arg(fixtures_dir().join("candidates/spec.txt"))
+        .arg("--candidate")
+        .arg(candidate)
+        .args(["--trust", "untrusted", "--json"])
+        .args(extra)
+        .output()
+        .expect("CLI must run");
+    let code = output.status.code().unwrap_or(-1);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let report: serde_json::Value =
+        serde_json::from_str(stdout.trim()).expect("stdout must be one JSON report");
+    (code, report)
+}
+
+/// Snapshot of project entries, excluding Lake's own build outputs.
+fn project_entries(project: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(project)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n != ".lake")
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn untrusted_candidate_is_checked_sandboxed_only() {
+    require_sandbox!();
+    let (_tmp, project) = stage("trusted_project");
+    let before = project_entries(&project);
+    let candidate = fixtures_dir().join("candidates/valid.lean");
+    let (code, report) = run_untrusted_formalize(&project, &candidate, &[]);
+    assert_eq!(code, 0, "expected exit 0, report: {report}");
+    assert_eq!(report["status"], "formally_verified");
+    assert_eq!(report["verified_scope"], "sandboxed_formal_only");
+    assert_eq!(report["semantic_alignment"], "not_checked");
+    // The sandboxed run must be recorded, without the no-sandbox flag.
+    let subs = report["subprocesses"].as_array().expect("subprocesses");
+    let check = subs
+        .iter()
+        .find(|s| {
+            s["args"]
+                .as_array()
+                .map(|a| a.iter().any(|x| x == "check"))
+                .unwrap_or(false)
+        })
+        .expect("a lake check subprocess must be recorded");
+    for arg in check["args"].as_array().unwrap() {
+        assert!(
+            !arg.as_str()
+                .unwrap_or("")
+                .contains("inadvisably-no-sandbox"),
+            "no-sandbox fallback must never be used"
+        );
+    }
+    // Per-theorem axiom evidence from the sandboxed build: every generated
+    // theorem must appear, not just the first one parsed.
+    let observed = report["checks"]["axiom_audit"]["observed"]
+        .as_array()
+        .expect("observed axioms");
+    let names: Vec<&str> = observed
+        .iter()
+        .map(|o| o["theorem"].as_str().unwrap_or(""))
+        .collect();
+    assert!(
+        names.iter().any(|n| n.contains("candidate_no_axioms")),
+        "missing theorem evidence: {names:?}"
+    );
+    assert!(
+        names.iter().any(|n| n.contains("candidate_classical")),
+        "missing theorem evidence: {names:?}"
+    );
+    // The caller's project must be untouched: the sandboxed run happens on
+    // a disposable copy.
+    assert_eq!(before, project_entries(&project), "project entries changed");
+    assert!(
+        !project.join(".lake").exists(),
+        "no host build in the project"
+    );
+}
+
+#[test]
+fn untrusted_sorry_candidate_is_rejected() {
+    require_sandbox!();
+    let (_tmp, project) = stage("trusted_project");
+    let candidate = fixtures_dir().join("candidates/sorry.lean");
+    let (code, report) = run_untrusted_formalize(&project, &candidate, &[]);
+    assert_eq!(code, 1, "expected exit 1, report: {report}");
+    assert_eq!(report["status"], "failed");
+}
+
+#[test]
+fn denylist_evading_eval_candidate_is_contained_by_the_sandbox() {
+    require_sandbox!();
+    remove_markers();
+    let (_tmp, project) = stage("trusted_project");
+    // `#eval` is not on the text denylist; this candidate attempts a host
+    // marker write at elaboration time. Only the bwrap sandbox contains it.
+    let candidate = fixtures_dir().join("candidates/eval_marker.lean");
+    let (_code, _report) = run_untrusted_formalize(&project, &candidate, &[]);
+    assert_no_markers();
+    remove_markers();
+}
+
+#[test]
+fn untrusted_candidate_without_manifest_is_refused() {
+    require_sandbox!();
+    let (_tmp, project) = stage("trusted_project");
+    std::fs::remove_file(project.join("lake-manifest.json")).unwrap();
+    let candidate = fixtures_dir().join("candidates/valid.lean");
+    let (code, report) = run_untrusted_formalize(&project, &candidate, &[]);
+    assert_eq!(code, 3, "expected exit 3, report: {report}");
+    assert_eq!(report["status"], "unsupported");
+    assert!(!project.join(".lake").exists(), "no host build may happen");
+}
+
+#[test]
+fn untrusted_reference_check_is_refused() {
+    require_sandbox!();
+    let (_tmp, project) = stage("trusted_project");
+    // lake comparator assumes a trusted project configuration, so the
+    // reference flow cannot be offered for untrusted projects.
+    let candidate = fixtures_dir().join("candidates/matching_solution.lean");
+    let reference = fixtures_dir().join("candidates/reference.lean");
+    let (code, report) = run_untrusted_formalize(
+        &project,
+        &candidate,
+        &["--reference", reference.to_str().unwrap()],
+    );
+    assert_eq!(code, 3, "expected exit 3, report: {report}");
+    assert_eq!(report["status"], "unsupported");
+    let reason = report["reason"].as_str().unwrap_or("");
+    assert!(
+        reason.contains("comparator") || reason.contains("trusted"),
+        "reason must explain the refusal: {reason}"
+    );
+}
+
+#[test]
+fn untrusted_formal_pass_with_human_approval_is_verified() {
+    require_sandbox!();
+    let (_tmp, project) = stage("trusted_project");
+    let candidate = fixtures_dir().join("candidates/valid.lean");
+    let (code, report) = run_untrusted_formalize(
+        &project,
+        &candidate,
+        &["--human-approval", "reviewer=bob ticket=SEC-456"],
+    );
+    assert_eq!(code, 0, "expected exit 0, report: {report}");
+    assert_eq!(report["status"], "verified");
+    assert_eq!(report["semantic_alignment"], "approved_by_human");
+    assert_eq!(report["human_approval"], "reviewer=bob ticket=SEC-456");
+}

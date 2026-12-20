@@ -1,14 +1,23 @@
-//! The bounded formalization and repair loop (brief section 5).
+//! The bounded formalization and repair loop (brief section 5) and the
+//! semantic-alignment upgrades (brief Phase 6).
 //!
 //! Explicit state machine, no hidden retries: each attempt asks the model
 //! for a candidate, validates the response envelope as data, runs the
 //! deterministic checks, and feeds diagnostics back for a bounded repair.
 //! Only Lean acceptance plus a passing axiom audit yields a formal success;
 //! a failed model call is never recorded as a failed proof.
+//!
+//! Semantic alignment is a separate verdict:
+//! - with a caller-supplied trusted reference statement, `lake comparator`
+//!   checks statement equivalence with the solution build sandboxed;
+//! - with a caller-asserted human approval record, a formal pass is
+//!   upgraded to `verified` — the record is evidence of a human decision
+//!   outside this program, never something a model can generate.
 
 use serde::Deserialize;
 
 use crate::candidate::{check_candidate, CandidateInput};
+use crate::comparator::check_candidate_with_reference;
 use crate::model::{ModelAdapter, ModelContext};
 use crate::report::{AttemptRecord, Report, Status};
 use crate::request::Request;
@@ -32,6 +41,51 @@ struct CandidateEnvelope {
 /// Cap on diagnostic lines fed back to the model per attempt.
 const MAX_FEEDBACK_DIAGNOSTICS: usize = 20;
 
+/// Upgrade a formal pass to `verified` when the caller supplies a human
+/// approval record. Never rescues a formal failure, and never applies when
+/// a reference check already decided the semantic question.
+pub fn apply_human_approval(request: &Request, mut report: Report) -> Report {
+    if let Some(token) = &request.human_approval {
+        if report.status == Status::FormallyVerified {
+            report.status = Status::Verified;
+            report.verification_level = Some("semantically_aligned".to_string());
+            report.verified_scope = Some("human_approved".to_string());
+            report.semantic_alignment = Some("approved_by_human".to_string());
+            report.human_approval = Some(token.clone());
+            report.limitations.push(
+                "semantic alignment rests on a caller-asserted human approval record; this program cannot verify the reviewer's judgement".to_string(),
+            );
+        }
+    }
+    report
+}
+
+/// Evaluate one candidate attempt through the appropriate deterministic
+/// path: the sandboxed reference check when a reference statement was
+/// supplied, otherwise the trusted host flow. The human approval upgrade
+/// is applied last.
+pub fn evaluate_attempt(
+    request: &Request,
+    source: &str,
+    attempt: u32,
+    runner: &dyn Runner,
+) -> Report {
+    let report = if request.reference_statement.is_some() {
+        check_candidate_with_reference(request, source, attempt, runner)
+    } else {
+        check_candidate(
+            request,
+            CandidateInput {
+                source: source.to_string(),
+                name: format!("model-attempt-{attempt}"),
+                attempt,
+            },
+            runner,
+        )
+    };
+    apply_human_approval(request, report)
+}
+
 pub fn formalize_and_check(
     request: &Request,
     model: &mut dyn ModelAdapter,
@@ -43,6 +97,8 @@ pub fn formalize_and_check(
     let mut last_report: Option<Report> = None;
     let mut saw_failed = false;
     let mut saw_unverified = false;
+    // A prerequisite or infrastructure verdict stops the loop immediately.
+    let mut terminal: Option<Status> = None;
 
     for attempt in 1..=max_attempts {
         let context = ModelContext {
@@ -97,19 +153,12 @@ pub fn formalize_and_check(
             }
         };
 
-        let report = check_candidate(
-            request,
-            CandidateInput {
-                source: envelope.source,
-                name: format!("model-attempt-{attempt}"),
-                attempt,
-            },
-            runner,
-        );
+        let report = evaluate_attempt(request, &envelope.source, attempt, runner);
 
         let diagnostic_count = report.diagnostics.len();
         let reason = report.reason.clone().unwrap_or_default();
         let result = match report.status {
+            Status::Verified => "verified",
             Status::FormallyVerified => "formally_verified",
             Status::Failed => {
                 saw_failed = true;
@@ -119,7 +168,10 @@ pub fn formalize_and_check(
                 saw_unverified = true;
                 "unverified"
             }
-            _ => "error",
+            other => {
+                terminal = Some(other);
+                "error"
+            }
         };
         attempts.push(AttemptRecord {
             attempt,
@@ -128,7 +180,8 @@ pub fn formalize_and_check(
             diagnostic_count,
         });
 
-        let succeeded = report.status == Status::FormallyVerified;
+        let succeeded = matches!(report.status, Status::Verified | Status::FormallyVerified);
+        let is_terminal = terminal.is_some();
         last_report = Some(report);
 
         // Feed the rejection back so the next attempt can repair it.
@@ -139,7 +192,7 @@ pub fn formalize_and_check(
             }
         }
 
-        if succeeded {
+        if succeeded || is_terminal {
             break;
         }
     }
@@ -151,7 +204,9 @@ pub fn formalize_and_check(
     });
     report.attempts = attempts;
 
-    if report.status != Status::FormallyVerified {
+    if let Some(status) = terminal {
+        report.status = status;
+    } else if report.status != Status::Verified && report.status != Status::FormallyVerified {
         report.status = if saw_failed {
             Status::Failed
         } else if saw_unverified {
@@ -170,7 +225,7 @@ pub fn formalize_and_check(
     }
 
     report.limitations.push(
-        "semantic alignment with the natural-language specification was not checked; a formal verdict covers only the statement Lean actually checked".to_string(),
+        "semantic alignment with the natural-language specification was not checked unless a reference check or human approval record says otherwise; a formal verdict covers only the statement Lean actually checked".to_string(),
     );
     report
 }

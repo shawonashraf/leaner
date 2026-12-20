@@ -172,9 +172,10 @@ fn malicious_lakefile_without_manifest_is_refused_without_host_execution() {
 }
 
 #[test]
-fn untrusted_formalize_and_check_is_not_silently_run_on_host() {
+fn untrusted_formalize_and_check_runs_sandboxed_only() {
     require_sandbox!();
     let (_tmp, project) = stage("trusted_project");
+    let before = project_entries(&project);
     let output = bin()
         .arg("formalize-and-check")
         .arg("--project")
@@ -187,14 +188,46 @@ fn untrusted_formalize_and_check_is_not_silently_run_on_host() {
         .output()
         .expect("CLI must run");
     let code = output.status.code().unwrap_or(-1);
-    assert!(
-        code == 3 || code == 5,
-        "untrusted candidate checking must be refused, got exit {code}"
+    // Untrusted candidate checking is implemented via the bwrap sandbox:
+    // a valid candidate earns a sandboxed formal verdict, never a host run.
+    assert_eq!(
+        code,
+        0,
+        "stdout: {}",
+        String::from_utf8_lossy(&output.stdout)
     );
+    let report: serde_json::Value =
+        serde_json::from_str(String::from_utf8_lossy(&output.stdout).trim()).unwrap();
+    assert_eq!(report["verified_scope"], "sandboxed_formal_only");
+    // No host execution evidence: the caller's project is untouched and no
+    // build outputs appear in it (the sandboxed run uses a disposable copy).
+    assert_eq!(before, project_entries(&project), "project entries changed");
     assert!(
         !project.join(".lake").exists(),
         "no host build may happen for untrusted input"
     );
+    // And no subprocess may carry the no-sandbox fallback.
+    for sub in report["subprocesses"].as_array().unwrap() {
+        for arg in sub["args"].as_array().unwrap() {
+            assert!(
+                !arg.as_str()
+                    .unwrap_or("")
+                    .contains("inadvisably-no-sandbox"),
+                "no-sandbox fallback must never be used"
+            );
+        }
+    }
+}
+
+/// Snapshot of project entries, excluding Lake's own build outputs.
+fn project_entries(project: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(project)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n != ".lake")
+        .collect();
+    names.sort();
+    names
 }
 
 #[test]

@@ -117,6 +117,16 @@ pub struct Request {
     pub limits: Limits,
     #[serde(default)]
     pub output_dir: Option<PathBuf>,
+    /// Trusted reference formal statements (challenge) for semantic
+    /// alignment checking via `lake comparator`. Supplied by the caller,
+    /// never by the model.
+    #[serde(default)]
+    pub reference_statement: Option<String>,
+    /// Caller-asserted human approval record (e.g. "reviewer=alice
+    /// ticket=SEC-123"). It is evidence of a human decision outside this
+    /// program; a model-generated token must never be accepted here.
+    #[serde(default)]
+    pub human_approval: Option<String>,
 }
 
 impl Request {

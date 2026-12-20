@@ -8,6 +8,7 @@ pub mod audit;
 pub mod candidate;
 pub mod check;
 pub mod cli;
+pub mod comparator;
 pub mod diagnostics;
 pub mod formalize;
 pub mod hash;

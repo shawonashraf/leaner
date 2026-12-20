@@ -44,6 +44,22 @@ lean-verify formalize-and-check --project /path/to/project \
 lean-verify formalize-and-check --project /path/to/project \
   --spec spec.txt --model fake --model-script responses.json \
   --trust trusted --json
+
+# Semantic alignment against a trusted reference statement (lake comparator;
+# the candidate's build runs inside its bwrap sandbox)
+lean-verify formalize-and-check --project /path/to/project \
+  --spec spec.txt --candidate solution.lean --reference reference.lean \
+  --trust trusted --json
+
+# Caller-asserted human approval record (upgrades a formal pass to verified)
+lean-verify formalize-and-check --project /path/to/project \
+  --spec spec.txt --candidate candidate.lean \
+  --human-approval "reviewer=alice ticket=SEC-123" --trust trusted --json
+
+# Untrusted candidate: checked only inside the bwrap sandbox, on a
+# disposable copy of the project (the caller's project is never modified)
+lean-verify formalize-and-check --project /path/to/project \
+  --spec spec.txt --candidate candidate.lean --trust untrusted --json
 ```
 
 `--json` emits exactly one JSON report object on stdout; human progress goes
@@ -63,9 +79,31 @@ to stderr. Generated candidates are written to a temporary directory (or
 | (invalid input) | CLI or request schema validation failure | 2 |
 
 Every report carries a `verified_scope` (`build_only`, `formal_only`,
-`sandboxed_project_check`) and `semantic_alignment` (`not_checked` in the
-MVP). A build-only pass never claims theorem-level verification, and a
-formal pass never claims natural-language conformance.
+`sandboxed_project_check`, `sandboxed_formal_only`, `reference_equivalence`,
+`human_approved`) and `semantic_alignment` (`not_checked`,
+`approved_by_reference`, `rejected_by_reference`, `approved_by_human`).
+A build-only pass never claims theorem-level verification, and a formal pass
+never claims natural-language conformance.
+
+## Semantic alignment (Phase 6)
+
+- **Reference-based**: `--reference <file>` supplies trusted reference
+  statements (the challenge). `lake comparator` establishes that every named
+  candidate theorem proves the *same statement* as the reference, uses no
+  axiom outside the permitted list, and is accepted by the kernel — with the
+  candidate's build inside its bwrap sandbox. Accepted → `verified` with
+  `semantic_alignment: approved_by_reference`. A candidate that compiles but
+  weakens the statement is `rejected_by_reference` (verified by test).
+  Caveat, from the comparator docs: this proves equivalence to the reference
+  *as written down*, not that the reference captures the intended meaning.
+  The comparator assumes a trusted project configuration, so this flow is
+  trusted-mode only.
+- **Human approval**: `--human-approval <token>` records a caller-asserted
+  approval (e.g. "reviewer=alice ticket=SEC-123") and upgrades a formal pass
+  to `verified`. It never rescues a formal failure, and the program cannot
+  verify the reviewer's judgement — the record is evidence of a human
+  decision outside the program. A model-generated token must never be
+  accepted.
 
 ## Trust modes
 
@@ -103,25 +141,27 @@ evaluated on the host.
 
 ## Limitations
 
-- **Semantic alignment is not automatic.** `semantic_alignment` is
-  `not_checked` in the MVP: no human approval flow and no
-  reference-statement equivalence checking (brief Phase 6) is implemented.
-  The best achievable status for a generated candidate is
-  `formally_verified` with `verified_scope: formal_only`.
+- **Semantic alignment is not automatic.** Without `--reference` or
+  `--human-approval`, `semantic_alignment` is `not_checked` and the best
+  achievable status for a generated candidate is `formally_verified` with
+  `verified_scope: formal_only`. Reference equivalence covers the statement
+  as written down; human approval is caller-asserted.
 - The denylist is defense in depth, not a security boundary; imported code
-  and macros can hide behavior a text scan does not reveal.
-- Untrusted `formalize-and-check` (candidate checking inside the sandbox,
-  e.g. via `lake comparator`) is not yet implemented and is refused.
+  and macros can hide behavior a text scan does not reveal (a `#eval`
+  marker-write candidate that evades the denylist is contained only by the
+  sandbox — verified by test).
+- Untrusted model-driven formalization (repair loop inside the sandbox) is
+  not implemented; untrusted mode accepts `--candidate` files only.
+- Untrusted reference checks are refused: `lake comparator` assumes a
+  trusted project configuration.
 - Declaration extraction is syntactic and conservative; ambiguous
   candidates fail closed.
 - Linux x86_64, Lean v4.37.1 only; other toolchains are untested.
-- Probe F4 (bidirectional equivalence against a trusted reference
-  statement) has not been run.
 
 ## Development
 
 ```text
-cargo test        # 77 tests: unit, integration, end-to-end, security
+cargo test        # 91 tests: unit, integration, end-to-end, security
 cargo clippy --all-targets
 cargo fmt
 ```

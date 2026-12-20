@@ -128,6 +128,24 @@ pub struct AttemptRecord {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct FailedStep {
+    pub step: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ReferenceCheckReport {
+    pub judgement: String,
+    pub sandboxed: bool,
+    pub theorem_names: Vec<String>,
+    pub permitted_axioms: Vec<String>,
+    pub failed_steps: Vec<FailedStep>,
+    pub challenge_sha256: String,
+    pub solution_sha256: String,
+    pub config_sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct Report {
     pub schema_version: u32,
     pub status: Status,
@@ -145,6 +163,10 @@ pub struct Report {
     pub checks: Option<Checks>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub semantic_alignment: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference_check: Option<ReferenceCheckReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub human_approval: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub diagnostics: Vec<Diagnostic>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
@@ -167,6 +189,8 @@ impl Report {
             generated: None,
             checks: None,
             semantic_alignment: None,
+            reference_check: None,
+            human_approval: None,
             diagnostics: Vec::new(),
             subprocesses: Vec::new(),
             attempts: Vec::new(),

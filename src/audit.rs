@@ -109,44 +109,62 @@ pub struct AxiomReport {
     pub axioms: Vec<String>,
 }
 
+/// Parse the core `#print axioms` message pattern out of any string that
+/// contains it. Handles both Lean's JSON `data` field and the text form
+/// printed during `lake check` builds:
+///   'Name' does not depend on any axioms
+///   'Name' depends on axioms: [propext, Classical.choice]
+fn parse_axiom_message(text: &str) -> Option<AxiomReport> {
+    let start = text.find('\'')?;
+    let rest = &text[start + 1..];
+    let end = rest.find('\'')?;
+    let name = &rest[..end];
+    let after = rest[end + 1..].trim();
+    if after.contains("does not depend on any axioms") {
+        Some(AxiomReport {
+            theorem: name.to_string(),
+            axioms: Vec::new(),
+        })
+    } else if let Some(list_start) = after.find("depends on axioms: [") {
+        let list = &after[list_start + "depends on axioms: [".len()..];
+        let list = list.strip_suffix(']').unwrap_or(list);
+        let axioms = list
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        Some(AxiomReport {
+            theorem: name.to_string(),
+            axioms,
+        })
+    } else {
+        None
+    }
+}
+
 /// Parse `#print axioms` information messages out of Lean's JSON
 /// diagnostics. Observed formats on Lean v4.37.1:
 ///   'Name' does not depend on any axioms
 ///   'Name' depends on axioms: [propext, Classical.choice]
 pub fn parse_axiom_reports(diagnostics: &[Diagnostic]) -> Vec<AxiomReport> {
-    let mut reports = Vec::new();
-    for diagnostic in diagnostics {
-        if diagnostic.severity != Severity::Information {
-            continue;
-        }
-        let message = diagnostic.message.trim();
-        let Some(rest) = message.strip_prefix('\'') else {
-            continue;
-        };
-        let Some(end) = rest.find('\'') else { continue };
-        let name = &rest[..end];
-        let after = rest[end + 1..].trim();
-        if after == "does not depend on any axioms" {
-            reports.push(AxiomReport {
-                theorem: name.to_string(),
-                axioms: Vec::new(),
-            });
-        } else if let Some(list) = after
-            .strip_prefix("depends on axioms: [")
-            .and_then(|l| l.strip_suffix(']'))
-        {
-            let axioms = list
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            reports.push(AxiomReport {
-                theorem: name.to_string(),
-                axioms,
-            });
-        }
-    }
-    reports
+    diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Information)
+        .filter_map(|d| parse_axiom_message(d.message.trim()))
+        .collect()
+}
+
+/// Parse axiom reports from the text `info:` lines that `lake check`
+/// surfaces during a sandboxed build, e.g.:
+///   info: TrustedProject/LeanVerifyCandidate.lean:12:0: 'LeanVerifyCandidate.cand_thm' depends on axioms: [propext]
+pub fn parse_info_axiom_lines(output: &str) -> Vec<AxiomReport> {
+    output
+        .lines()
+        .filter(|line| {
+            line.contains("depends on axioms") || line.contains("does not depend on any axioms")
+        })
+        .filter_map(parse_axiom_message)
+        .collect()
 }
 
 #[derive(Debug, Error)]
