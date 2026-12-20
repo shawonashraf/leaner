@@ -13,7 +13,7 @@ conformance are reported as separate results. Semantic alignment is **not
 automatic** — see [Limitations](#limitations).
 
 Implemented per `lean-verifier-coding-agent-brief.md`, in test-first phases
-(Phase 0 probes → Phase 5). Probe evidence: `docs/phase0-probes.md`.
+(Phase 0 probes → Phase 6). Probe evidence: `docs/phase0-probes.md`.
 
 ## Prerequisites
 
@@ -118,13 +118,79 @@ never claims natural-language conformance.
 - `trusted`: explicit caller approval to run project code on the host.
   Subprocesses still get a scrubbed environment (PATH/HOME only), their own
   process group, wall-clock timeouts that kill the whole group, and capped
-  output capture.
+  output capture. **Where code runs in this mode:** the project always runs
+  on the host; a `--candidate` file also runs on the host *unless*
+  `--reference` is given — with `--reference`, the candidate is checked by
+  `lake comparator`, whose solution build runs inside its bwrap sandbox, so
+  the candidate never touches the host. "Host" here means whatever machine
+  `lean-verify` itself runs on — see
+  [Keeping the host unaffected](#keeping-the-host-unaffected-recommended-docker-sbx-sandbox)
+  for running the whole tool inside a Docker sandbox.
 - `auto`: same as `untrusted`; never falls back to host execution.
 
 Validated against malicious fixtures (see `tests/security_tests.rs`): an
 `initialize` block that wrote a host marker under plain `lake build` wrote
 nothing under the sandboxed path, and a malicious `lakefile.lean` was never
 evaluated on the host.
+
+## Keeping the host unaffected (recommended: Docker `sbx` sandbox)
+
+The trust modes above describe where code runs *relative to the machine
+`lean-verify` runs on*. In `trusted` mode that machine's project files,
+home directory, and network are reachable by the project and (without
+`--reference`) by the candidate. If you want the real host to remain
+unaffected even for trusted-mode runs, run `lean-verify` itself inside a
+Docker sandbox — then "host" execution happens inside the container, not on
+your machine.
+
+Recommended workflow with Docker's [`sbx` CLI](https://docs.docker.com/sandboxes-cli/)
+(microVM-isolated sandboxes for coding agents; command shapes below are
+illustrative — check `sbx --help` and the linked docs for your version):
+
+```text
+# 1. Create a sandbox around the project (host files stay outside)
+sbx create --name lean-verify-sbx /path/to/project
+
+# 2. Run the verifier inside the sandbox; even --trust trusted is contained
+sbx exec lean-verify-sbx lean-verify check-project \
+  --project /path/to/project --trust trusted --json
+
+# 3. Inspect results, then remove the sandbox
+sbx ls
+```
+
+Equivalent plain-Docker shape (flags verified against standard Docker
+semantics; build an image containing Rust, elan, the pinned Lean toolchain,
+and `lean-verify`):
+
+```text
+docker run --rm \
+  --network none \
+  --read-only \
+  --tmpfs /tmp \
+  --cap-drop ALL \
+  --security-opt no-new-privileges \
+  -v /path/to/project:/work/project:ro \
+  -v lean-verify-out:/out \
+  lean-verify-image \
+  lean-verify formalize-and-check --project /work/project \
+    --spec /work/project/spec.txt --candidate /work/candidate.lean \
+    --trust trusted --output-dir /out --json
+```
+
+Notes:
+
+- Mount the project read-only and give the container its own writable
+  output volume; pass `--output-dir` so reports land there.
+- `--network none` matches the brief's no-network-during-verification
+  policy; dependency resolution must happen beforehand (the
+  `lake-manifest.json` prerequisite).
+- The built-in untrusted mode needs `bwrap` *inside* the container
+  (unprivileged user namespaces); if that is unavailable, prefer running
+  `--trust trusted` inside the disposable container over running untrusted
+  mode on the real host.
+- Treat the container as disposable: no credentials, no SSH keys, no Docker
+  socket mount.
 
 ## Candidate policy (strict mode)
 
@@ -141,6 +207,12 @@ evaluated on the host.
 
 ## Limitations
 
+- **Trusted mode executes on the host machine.** Without `--reference`, a
+  `--candidate` file runs on the host (the caller asserts it is trusted);
+  with `--reference` the candidate is sandboxed by `lake comparator`.
+  To keep the real host unaffected regardless, run `lean-verify` itself in
+  a Docker sandbox — see
+  [Keeping the host unaffected](#keeping-the-host-unaffected-recommended-docker-sbx-sandbox).
 - **Semantic alignment is not automatic.** Without `--reference` or
   `--human-approval`, `semantic_alignment` is `not_checked` and the best
   achievable status for a generated candidate is `formally_verified` with
