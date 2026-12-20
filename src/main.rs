@@ -6,6 +6,7 @@
 use std::process::ExitCode;
 
 use clap::Parser;
+use lean_verify::candidate::{check_candidate, CandidateInput};
 use lean_verify::check::check_project;
 use lean_verify::cli::{Cli, Commands};
 use lean_verify::report::{Report, Status, EXIT_SANDBOX_UNAVAILABLE};
@@ -19,7 +20,7 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> u8 {
-    let (request, json) = match build_request(&cli) {
+    let (request, json, candidate) = match build_request(&cli) {
         Ok(v) => v,
         Err(err) => {
             eprintln!("error: {err}");
@@ -32,12 +33,12 @@ fn run(cli: Cli) -> u8 {
         return 2;
     }
 
-    let (report, code) = execute(&request);
+    let (report, code) = execute(&request, candidate);
     emit(&report, json);
     code
 }
 
-fn execute(request: &Request) -> (Report, u8) {
+fn execute(request: &Request, candidate: Option<CandidateInput>) -> (Report, u8) {
     match (request.mode, request.trust) {
         // Trusted mode is explicit caller approval to run project code on
         // the host. The runner still scrubs the environment and enforces
@@ -47,6 +48,22 @@ fn execute(request: &Request) -> (Report, u8) {
             let code = report.status.exit_code();
             (report, code as u8)
         }
+        (Mode::FormalizeAndCheck, Trust::Trusted) => {
+            match candidate {
+                Some(input) => {
+                    let report = check_candidate(request, input, &ProcessRunner);
+                    let code = report.status.exit_code();
+                    (report, code as u8)
+                }
+                // The model pipeline arrives in a later phase; refuse honestly.
+                None => (
+                    Report::new(Status::Unsupported).with_reason(
+                        "no model adapter is configured yet; pass --candidate to check a file directly",
+                    ),
+                    Status::Unsupported.exit_code() as u8,
+                ),
+            }
+        }
         // Untrusted input is never run on the host. No sandbox has been
         // validated yet, so the only honest answer is a refusal.
         (_, Trust::Untrusted) | (_, Trust::Auto) => (
@@ -55,17 +72,12 @@ fn execute(request: &Request) -> (Report, u8) {
             ),
             EXIT_SANDBOX_UNAVAILABLE as u8,
         ),
-        // The model pipeline arrives in a later phase; refuse honestly now.
-        (Mode::FormalizeAndCheck, Trust::Trusted) => (
-            Report::new(Status::Unsupported).with_reason(
-                "the model adapter and formalization loop are not yet implemented; no candidate was generated or executed",
-            ),
-            Status::Unsupported.exit_code() as u8,
-        ),
     }
 }
 
-fn build_request(cli: &Cli) -> Result<(Request, bool), String> {
+type BuiltRequest = (Request, bool, Option<CandidateInput>);
+
+fn build_request(cli: &Cli) -> Result<BuiltRequest, String> {
     match &cli.command {
         Commands::CheckProject {
             project,
@@ -85,12 +97,15 @@ fn build_request(cli: &Cli) -> Result<(Request, bool), String> {
                 output_dir: None,
             },
             *json,
+            None,
         )),
         Commands::FormalizeAndCheck {
             project,
             spec,
             criteria,
             model: _model,
+            candidate,
+            allowed_imports,
             trust,
             output_dir,
             json,
@@ -102,6 +117,19 @@ fn build_request(cli: &Cli) -> Result<(Request, bool), String> {
                     .map_err(|e| format!("cannot read criteria file {}: {e}", path.display()))?,
                 None => Vec::new(),
             };
+            let candidate_input = match candidate {
+                Some(path) => {
+                    let source = std::fs::read_to_string(path).map_err(|e| {
+                        format!("cannot read candidate file {}: {e}", path.display())
+                    })?;
+                    Some(CandidateInput {
+                        source,
+                        name: path.to_string_lossy().into_owned(),
+                        attempt: 1,
+                    })
+                }
+                None => None,
+            };
             Ok((
                 Request {
                     schema_version: request::SCHEMA_VERSION,
@@ -110,12 +138,13 @@ fn build_request(cli: &Cli) -> Result<(Request, bool), String> {
                     criteria,
                     mode: Mode::FormalizeAndCheck,
                     trust: (*trust).into(),
-                    allowed_imports: Vec::new(),
+                    allowed_imports: allowed_imports.clone(),
                     forbidden_constructs: Vec::new(),
                     limits: Default::default(),
                     output_dir: output_dir.clone(),
                 },
                 *json,
+                candidate_input,
             ))
         }
     }

@@ -83,10 +83,32 @@ pub struct SubprocessRecord {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct TheoremAxioms {
+    pub theorem: String,
+    pub axioms: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AxiomAudit {
+    pub result: String,
+    pub allowed: Vec<String>,
+    pub observed: Vec<TheoremAxioms>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GeneratedInfo {
+    pub path: String,
+    pub sha256: String,
+    pub attempt: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct Checks {
     pub project_build: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lean_acceptance: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub axiom_audit: Option<AxiomAudit>,
     pub error_count: usize,
     pub warning_count: usize,
 }
@@ -112,6 +134,8 @@ pub struct Report {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub generated: Option<GeneratedInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub checks: Option<Checks>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub semantic_alignment: Option<String>,
@@ -134,6 +158,7 @@ impl Report {
             verified_scope: None,
             reason: None,
             project: None,
+            generated: None,
             checks: None,
             semantic_alignment: None,
             diagnostics: Vec::new(),

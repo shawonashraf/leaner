@@ -4,9 +4,12 @@
 //! subprocesses, parses diagnostics, audits axioms, and emits JSON reports.
 //! It never decides on its own that a proof is correct.
 
+pub mod audit;
+pub mod candidate;
 pub mod check;
 pub mod cli;
 pub mod diagnostics;
+pub mod hash;
 pub mod report;
 pub mod request;
 pub mod runner;

@@ -8,14 +8,14 @@
 use crate::diagnostics::{parse_json_diagnostics, Severity};
 use crate::report::{Checks, ProjectInfo, Report, Status, SubprocessRecord};
 use crate::request::{Limits, Request};
-use crate::runner::{CommandSpec, Runner};
-use crate::workspace;
+use crate::runner::{CommandOutput, CommandSpec, Runner};
+use crate::workspace::{self, Workspace};
 
 /// Suggested initial project-build budget from the brief (600 s). Candidate
 /// invocations use the request's own timeout instead.
 pub const DEFAULT_BUILD_TIMEOUT_SECONDS: u64 = 600;
 
-fn record(spec: &CommandSpec, out: &crate::runner::CommandOutput) -> SubprocessRecord {
+pub fn record(spec: &CommandSpec, out: &CommandOutput) -> SubprocessRecord {
     SubprocessRecord {
         program: spec.program.clone(),
         args: spec.args.clone(),
@@ -29,41 +29,50 @@ fn record(spec: &CommandSpec, out: &crate::runner::CommandOutput) -> SubprocessR
     }
 }
 
-fn infra_error(reason: impl Into<String>) -> Report {
+pub fn infra_error(reason: impl Into<String>) -> Report {
     Report::new(Status::Error).with_reason(reason)
 }
 
-pub fn check_project(request: &Request, runner: &dyn Runner) -> Report {
-    let workspace = match workspace::discover(&request.project) {
-        Ok(ws) => ws,
-        Err(e) => return infra_error(format!("workspace discovery failed: {e}")),
-    };
-    let hash = match workspace::source_hash(&workspace) {
-        Ok(h) => h,
-        Err(e) => return infra_error(format!("source hashing failed: {e}")),
-    };
+/// Shared first step for trusted-mode flows: discover the workspace as data
+/// and build it with its own Lake environment. Infrastructure failures are
+/// returned as an `Err` report; a failed build is a verdict, returned in the
+/// `CommandOutput` for the caller to interpret.
+pub fn build_project(
+    request: &Request,
+    runner: &dyn Runner,
+) -> Result<(Workspace, String, CommandSpec, CommandOutput), Box<Report>> {
+    let workspace = workspace::discover(&request.project)
+        .map_err(|e| Box::new(infra_error(format!("workspace discovery failed: {e}"))))?;
+    let hash = workspace::source_hash(&workspace)
+        .map_err(|e| Box::new(infra_error(format!("source hashing failed: {e}"))))?;
 
-    let mut report = Report::new(Status::Unverified);
-    report.project = Some(ProjectInfo::from((&workspace, hash)));
-    report.semantic_alignment = Some("not_checked".to_string());
-
-    // Step 1: build the project with its own Lake environment.
     let build_limits = Limits {
         timeout_seconds: DEFAULT_BUILD_TIMEOUT_SECONDS,
         ..request.limits.clone()
     };
     let build_spec = CommandSpec::new("lake", &["build"], &workspace.root);
-    let build_out = match runner.run(&build_spec, &build_limits) {
-        Ok(o) => o,
-        Err(e) => return infra_error(format!("lake build could not run: {e}")),
+    let build_out = runner
+        .run(&build_spec, &build_limits)
+        .map_err(|e| Box::new(infra_error(format!("lake build could not run: {e}"))))?;
+    Ok((workspace, hash, build_spec, build_out))
+}
+
+pub fn check_project(request: &Request, runner: &dyn Runner) -> Report {
+    let (workspace, hash, build_spec, build_out) = match build_project(request, runner) {
+        Ok(v) => v,
+        Err(report) => return *report,
     };
+
+    let mut report = Report::new(Status::Unverified);
+    report.project = Some(ProjectInfo::from((&workspace, hash)));
+    report.semantic_alignment = Some("not_checked".to_string());
     report.subprocesses.push(record(&build_spec, &build_out));
     let build_ok = !build_out.timed_out && build_out.exit_code == Some(0);
 
-    // Step 2: elaborate every module with JSON diagnostics so warnings and
-    // errors are structured evidence, not just an exit code. Modules whose
-    // imports failed to build will report import errors; that is honest
-    // consecutive evidence, and the raw output is preserved either way.
+    // Elaborate every module with JSON diagnostics so warnings and errors
+    // are structured evidence, not just an exit code. Modules whose imports
+    // failed to build will report import errors; that is honest consecutive
+    // evidence, and the raw output is preserved either way.
     let mut diagnostics = Vec::new();
     let mut any_timeout = build_out.timed_out;
     for module in &workspace.modules {
@@ -96,6 +105,7 @@ pub fn check_project(request: &Request, runner: &dyn Runner) -> Report {
     report.checks = Some(Checks {
         project_build: if build_ok { "passed" } else { "failed" }.to_string(),
         lean_acceptance: Some(if error_count == 0 { "passed" } else { "failed" }.to_string()),
+        axiom_audit: None,
         error_count,
         warning_count,
     });

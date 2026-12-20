@@ -39,6 +39,15 @@ pub enum Commands {
         criteria: Option<PathBuf>,
         #[arg(long, default_value = "fake")]
         model: String,
+        /// Check a candidate file directly instead of asking a model. The
+        /// candidate is still untrusted input and goes through the same
+        /// denylist, elaboration, and axiom audit.
+        #[arg(long)]
+        candidate: Option<PathBuf>,
+        /// Imports the candidate may use. Repeatable; when omitted, imports
+        /// are not restricted (configure this in strict deployments).
+        #[arg(long = "allowed-import")]
+        allowed_imports: Vec<String>,
         #[arg(long, value_enum, default_value_t = TrustArg::Untrusted)]
         trust: TrustArg,
         #[arg(long)]

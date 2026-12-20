@@ -1,0 +1,5 @@
+name = "CustomAxiomProject"
+defaultTargets = ["CustomAxiomProject"]
+
+[[lean_lib]]
+name = "CustomAxiomProject"
