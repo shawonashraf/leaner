@@ -5,8 +5,8 @@
 use std::time::Duration;
 use tempfile::TempDir;
 
-use lean_verify::request::Limits;
-use lean_verify::runner::{CommandSpec, ProcessRunner, Runner};
+use leaner::request::Limits;
+use leaner::runner::{CommandSpec, ProcessRunner, Runner};
 
 fn limits(timeout_seconds: u64, max_output_bytes: u64) -> Limits {
     Limits {

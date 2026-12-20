@@ -33,7 +33,7 @@ use crate::workspace;
 /// File names used inside the disposable workspace copy.
 pub const CHALLENGE_FILE: &str = "LeanVerifyChallenge.lean";
 pub const SOLUTION_FILE: &str = "LeanVerifySolution.lean";
-pub const CONFIG_FILE: &str = "lean-verify-comparator.json";
+pub const CONFIG_FILE: &str = "leaner-comparator.json";
 
 #[derive(Debug, Deserialize)]
 struct ComparatorJson {

@@ -1,6 +1,6 @@
-# lean-verify
+# leaner
 
-A small, auditable Lean 4 verification CLI. It checks Lake projects and
+A small, auditable Lean 4 verification CLI (package and binary: `leaner`). It checks Lake projects and
 model-proposed Lean candidates, and emits machine-readable JSON reports with
 the exact evidence behind every verdict.
 
@@ -12,7 +12,7 @@ of the natural-language request, so formal verification and natural-language
 conformance are reported as separate results. Semantic alignment is **not
 automatic** — see [Limitations](#limitations).
 
-Implemented per `lean-verifier-coding-agent-brief.md`, in test-first phases
+Implemented per `PLAN.md`, in test-first phases
 (Phase 0 probes → Phase 6). Probe evidence: `docs/phase0-probes.md`.
 
 ## Prerequisites
@@ -28,37 +28,37 @@ Implemented per `lean-verifier-coding-agent-brief.md`, in test-first phases
 
 ```text
 # Trusted project: build + per-module JSON diagnostics (build-only scope)
-lean-verify check-project --project /path/to/project --trust trusted --json
+leaner check-project --project /path/to/project --trust trusted --json
 
 # Untrusted project: sandboxed build + kernel replay via lake check (bwrap)
 # Requires a pre-existing lake-manifest.json (dependency resolution must
 # happen in a separate controlled setup step, never on the host).
-lean-verify check-project --project /path/to/project --json
+leaner check-project --project /path/to/project --json
 
 # Check one candidate file against a trusted project (denylist + Lean
 # elaboration + runner-owned #print axioms audit)
-lean-verify formalize-and-check --project /path/to/project \
+leaner formalize-and-check --project /path/to/project \
   --spec spec.txt --candidate candidate.lean --trust trusted --json
 
 # Bounded model repair loop with the scripted fake adapter
-lean-verify formalize-and-check --project /path/to/project \
+leaner formalize-and-check --project /path/to/project \
   --spec spec.txt --model fake --model-script responses.json \
   --trust trusted --json
 
 # Semantic alignment against a trusted reference statement (lake comparator;
 # the candidate's build runs inside its bwrap sandbox)
-lean-verify formalize-and-check --project /path/to/project \
+leaner formalize-and-check --project /path/to/project \
   --spec spec.txt --candidate solution.lean --reference reference.lean \
   --trust trusted --json
 
 # Caller-asserted human approval record (upgrades a formal pass to verified)
-lean-verify formalize-and-check --project /path/to/project \
+leaner formalize-and-check --project /path/to/project \
   --spec spec.txt --candidate candidate.lean \
   --human-approval "reviewer=alice ticket=SEC-123" --trust trusted --json
 
 # Untrusted candidate: checked only inside the bwrap sandbox, on a
 # disposable copy of the project (the caller's project is never modified)
-lean-verify formalize-and-check --project /path/to/project \
+leaner formalize-and-check --project /path/to/project \
   --spec spec.txt --candidate candidate.lean --trust untrusted --json
 ```
 
@@ -123,7 +123,7 @@ never claims natural-language conformance.
   `--reference` is given — with `--reference`, the candidate is checked by
   `lake comparator`, whose solution build runs inside its bwrap sandbox, so
   the candidate never touches the host. "Host" here means whatever machine
-  `lean-verify` itself runs on — see
+  `leaner` itself runs on — see
   [Keeping the host unaffected](#keeping-the-host-unaffected-recommended-docker-sbx-sandbox)
   for running the whole tool inside a Docker sandbox.
 - `auto`: same as `untrusted`; never falls back to host execution.
@@ -136,10 +136,10 @@ evaluated on the host.
 ## Keeping the host unaffected (recommended: Docker `sbx` sandbox)
 
 The trust modes above describe where code runs *relative to the machine
-`lean-verify` runs on*. In `trusted` mode that machine's project files,
+`leaner` runs on*. In `trusted` mode that machine's project files,
 home directory, and network are reachable by the project and (without
 `--reference`) by the candidate. If you want the real host to remain
-unaffected even for trusted-mode runs, run `lean-verify` itself inside a
+unaffected even for trusted-mode runs, run `leaner` itself inside a
 Docker sandbox — then "host" execution happens inside the container, not on
 your machine.
 
@@ -149,10 +149,10 @@ illustrative — check `sbx --help` and the linked docs for your version):
 
 ```text
 # 1. Create a sandbox around the project (host files stay outside)
-sbx create --name lean-verify-sbx /path/to/project
+sbx create --name leaner-sbx /path/to/project
 
 # 2. Run the verifier inside the sandbox; even --trust trusted is contained
-sbx exec lean-verify-sbx lean-verify check-project \
+sbx exec leaner-sbx leaner check-project \
   --project /path/to/project --trust trusted --json
 
 # 3. Inspect results, then remove the sandbox
@@ -161,7 +161,7 @@ sbx ls
 
 Equivalent plain-Docker shape (flags verified against standard Docker
 semantics; build an image containing Rust, elan, the pinned Lean toolchain,
-and `lean-verify`):
+and `leaner`):
 
 ```text
 docker run --rm \
@@ -171,9 +171,9 @@ docker run --rm \
   --cap-drop ALL \
   --security-opt no-new-privileges \
   -v /path/to/project:/work/project:ro \
-  -v lean-verify-out:/out \
-  lean-verify-image \
-  lean-verify formalize-and-check --project /work/project \
+  -v leaner-out:/out \
+  leaner-image \
+  leaner formalize-and-check --project /work/project \
     --spec /work/project/spec.txt --candidate /work/candidate.lean \
     --trust trusted --output-dir /out --json
 ```
@@ -210,7 +210,7 @@ Notes:
 - **Trusted mode executes on the host machine.** Without `--reference`, a
   `--candidate` file runs on the host (the caller asserts it is trusted);
   with `--reference` the candidate is sandboxed by `lake comparator`.
-  To keep the real host unaffected regardless, run `lean-verify` itself in
+  To keep the real host unaffected regardless, run `leaner` itself in
   a Docker sandbox — see
   [Keeping the host unaffected](#keeping-the-host-unaffected-recommended-docker-sbx-sandbox).
 - **Semantic alignment is not automatic.** Without `--reference` or

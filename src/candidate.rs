@@ -62,7 +62,7 @@ fn write_candidate_file(
 ) -> Result<(PathBuf, String), Box<Report>> {
     let hash = sha256_hex(module_source.as_bytes());
     let short = &hash["sha256:".len().."sha256:".len() + 12];
-    let file_name = format!("lean-verify-candidate-{attempt}-{short}.lean");
+    let file_name = format!("leaner-candidate-{attempt}-{short}.lean");
     let path = match &request.output_dir {
         Some(dir) => {
             if let Err(e) = std::fs::create_dir_all(dir) {

@@ -6,13 +6,13 @@
 use std::process::ExitCode;
 
 use clap::Parser;
-use lean_verify::candidate::{check_candidate_untrusted, CandidateInput};
-use lean_verify::check::check_project;
-use lean_verify::cli::{Cli, Commands};
-use lean_verify::formalize::{apply_human_approval, evaluate_attempt, formalize_and_check};
-use lean_verify::report::{AttemptRecord, Report, Status};
-use lean_verify::request::{self, Mode, Request, Trust};
-use lean_verify::runner::ProcessRunner;
+use leaner::candidate::{check_candidate_untrusted, CandidateInput};
+use leaner::check::check_project;
+use leaner::cli::{Cli, Commands};
+use leaner::formalize::{apply_human_approval, evaluate_attempt, formalize_and_check};
+use leaner::report::{AttemptRecord, Report, Status};
+use leaner::request::{self, Mode, Request, Trust};
+use leaner::runner::ProcessRunner;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -81,7 +81,7 @@ fn execute(
                 // exists in the MVP; a real HTTP provider would implement
                 // the same ModelAdapter trait.
                 let model_name = cli_model.as_deref().unwrap_or("fake");
-                let mut model: Box<dyn lean_verify::model::ModelAdapter> = match model_name {
+                let mut model: Box<dyn leaner::model::ModelAdapter> = match model_name {
                     "fake" => {
                         let Some(script) = &cli_model_script else {
                             return (
@@ -91,7 +91,7 @@ fn execute(
                                 2,
                             );
                         };
-                        match lean_verify::model::FakeModel::from_script_file(script) {
+                        match leaner::model::FakeModel::from_script_file(script) {
                             Ok(m) => Box::new(m),
                             Err(e) => {
                                 return (Report::new(Status::Error).with_reason(e.to_string()), 2)
@@ -113,7 +113,7 @@ fn execute(
         },
         // Untrusted input never runs on the host.
         (Mode::CheckProject, Trust::Untrusted) | (Mode::CheckProject, Trust::Auto) => {
-            lean_verify::sandbox::check_project_untrusted(request, &ProcessRunner)
+            leaner::sandbox::check_project_untrusted(request, &ProcessRunner)
         }
         (Mode::FormalizeAndCheck, Trust::Untrusted) | (Mode::FormalizeAndCheck, Trust::Auto) => {
             // The reference check via lake comparator assumes a trusted

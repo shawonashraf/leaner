@@ -2,7 +2,7 @@
 //! Samples captured from `lake env lean --json` on Lean v4.37.1 (see
 //! docs/phase0-probes.md). Written before the implementation (strict TDD).
 
-use lean_verify::diagnostics::{parse_json_diagnostics, Severity};
+use leaner::diagnostics::{parse_json_diagnostics, Severity};
 
 const AXIOM_INFO_LINE: &str = r#"{"caption":"","data":"'candidate_rev' does not depend on any axioms","endPos":{"column":6,"line":6},"fileName":"/tmp/candidate.lean","isSilent":false,"keepFullRange":false,"kind":"[anonymous]","pos":{"column":0,"line":6},"severity":"information"}"#;
 

@@ -7,7 +7,7 @@ use std::process::Command;
 use tempfile::TempDir;
 
 fn bin() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_lean-verify"))
+    Command::new(env!("CARGO_BIN_EXE_leaner"))
 }
 
 fn fixtures_dir() -> PathBuf {
@@ -69,8 +69,8 @@ fn stage(fixture: &str) -> (TempDir, PathBuf) {
 fn marker_paths() -> Vec<PathBuf> {
     let home = std::env::var("HOME").unwrap_or_default();
     vec![
-        PathBuf::from(format!("{home}/lean_verify_eval_pwned")),
-        PathBuf::from("/tmp/lean_verify_eval_pwned"),
+        PathBuf::from(format!("{home}/leaner_eval_pwned")),
+        PathBuf::from("/tmp/leaner_eval_pwned"),
     ]
 }
 

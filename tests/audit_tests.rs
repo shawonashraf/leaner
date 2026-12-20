@@ -2,11 +2,11 @@
 //! report parsing, axiom policy, and audit-module construction.
 //! Written before the implementation (strict TDD).
 
-use lean_verify::audit::{
+use leaner::audit::{
     build_audit_module, check_axiom_policy, extract_declaration_names, parse_axiom_reports,
     scan_denylist, DEFAULT_ALLOWED_AXIOMS, DEFAULT_FORBIDDEN_CONSTRUCTS,
 };
-use lean_verify::diagnostics::{parse_json_diagnostics, Severity};
+use leaner::diagnostics::{parse_json_diagnostics, Severity};
 
 fn forbidden() -> Vec<String> {
     DEFAULT_FORBIDDEN_CONSTRUCTS
@@ -95,7 +95,7 @@ fn extraction_ignores_commented_out_declarations() {
 
 // --- axiom report parsing -------------------------------------------------
 
-fn info_diag(data: &str) -> lean_verify::diagnostics::Diagnostic {
+fn info_diag(data: &str) -> leaner::diagnostics::Diagnostic {
     let line = format!(
         r#"{{"caption":"","data":{},"endPos":{{"column":0,"line":0}},"fileName":"/tmp/c.lean","isSilent":false,"keepFullRange":false,"kind":"[anonymous]","pos":{{"column":0,"line":0}},"severity":"information"}}"#,
         serde_json::to_string(data).unwrap()

@@ -7,11 +7,11 @@
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
-use lean_verify::formalize::formalize_and_check;
-use lean_verify::model::{FakeModel, ModelAdapter};
-use lean_verify::report::Status;
-use lean_verify::request::{Mode, Request, Trust};
-use lean_verify::runner::ProcessRunner;
+use leaner::formalize::formalize_and_check;
+use leaner::model::{FakeModel, ModelAdapter};
+use leaner::report::Status;
+use leaner::request::{Mode, Request, Trust};
+use leaner::runner::ProcessRunner;
 
 fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures")
@@ -70,7 +70,7 @@ fn make_request(project: &Path, max_attempts: u32) -> Request {
         trust: Trust::Trusted,
         allowed_imports: Vec::new(),
         forbidden_constructs: Vec::new(),
-        limits: lean_verify::request::Limits {
+        limits: leaner::request::Limits {
             timeout_seconds: 120,
             max_attempts,
             max_output_bytes: 10 * 1024 * 1024,
@@ -225,7 +225,7 @@ fn cli_model_loop_with_script_file() {
     ]);
     writeln!(script, "{entries}").unwrap();
 
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_lean-verify"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_leaner"))
         .arg("formalize-and-check")
         .arg("--project")
         .arg(&project)

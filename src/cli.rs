@@ -8,7 +8,7 @@ use crate::request::Trust;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "lean-verify",
+    name = "leaner",
     version,
     about = "Auditable Lean 4 verifier. Lean is the judge; models only propose candidates."
 )]

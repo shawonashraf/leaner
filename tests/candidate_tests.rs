@@ -7,7 +7,7 @@ use std::process::Command;
 use tempfile::TempDir;
 
 fn bin() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_lean-verify"))
+    Command::new(env!("CARGO_BIN_EXE_leaner"))
 }
 
 fn fixtures_dir() -> PathBuf {
@@ -251,7 +251,7 @@ fn candidate_check_never_writes_into_the_project() {
         assert!(
             !name.contains("candidate")
                 && !name.contains("LeanVerify")
-                && !name.contains("lean-verify"),
+                && !name.contains("leaner"),
             "unexpected verifier artifact in project: {name}"
         );
     }

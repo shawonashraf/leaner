@@ -10,7 +10,7 @@ use std::process::Command;
 use tempfile::TempDir;
 
 fn bin() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_lean-verify"))
+    Command::new(env!("CARGO_BIN_EXE_leaner"))
 }
 
 fn fixtures_dir() -> PathBuf {

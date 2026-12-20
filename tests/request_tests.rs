@@ -1,7 +1,7 @@
 //! Phase 1 tests: request deserialization and validation.
 //! Written before the implementation (strict TDD).
 
-use lean_verify::request::{Mode, Request, Trust};
+use leaner::request::{Mode, Request, Trust};
 use std::io::Write;
 use tempfile::TempDir;
 
@@ -223,9 +223,9 @@ fn spec_file_and_criteria_file_loadable() {
     )
     .unwrap();
 
-    let loaded_spec = lean_verify::request::load_specification(spec.path()).unwrap();
+    let loaded_spec = leaner::request::load_specification(spec.path()).unwrap();
     assert!(loaded_spec.contains("Reversing a list twice"));
-    let loaded_criteria = lean_verify::request::load_criteria(criteria.path()).unwrap();
+    let loaded_criteria = leaner::request::load_criteria(criteria.path()).unwrap();
     assert_eq!(loaded_criteria.len(), 1);
     assert_eq!(loaded_criteria[0].id, "c1");
 }

@@ -1,3 +1,8 @@
+> **Status note:** this is the original implementation brief, kept as the plan of
+> record. The project was renamed from `lean-verify` to `leaner` (package, binary,
+> and crate); command examples below use the old name. Phases 0-6 are implemented;
+> see README.md and docs/phase0-probes.md for the validated state.
+
 # Lean verifier: coding-agent implementation brief
 
 ## 0. Role and non-negotiable rules
