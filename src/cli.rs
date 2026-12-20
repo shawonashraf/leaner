@@ -1,0 +1,66 @@
+//! CLI argument parsing. Human progress goes to stderr; when `--json` is
+//! passed, exactly one JSON report object goes to stdout.
+
+use clap::{Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+
+use crate::request::Trust;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "lean-verify",
+    version,
+    about = "Auditable Lean 4 verifier. Lean is the judge; models only propose candidates."
+)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Commands {
+    /// Verify an existing Lake project under an explicit policy and scope.
+    CheckProject {
+        #[arg(long)]
+        project: PathBuf,
+        #[arg(long, value_enum, default_value_t = TrustArg::Untrusted)]
+        trust: TrustArg,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Ask a model adapter for candidate Lean code, check it against the
+    /// project, and report formal and semantic results separately.
+    FormalizeAndCheck {
+        #[arg(long)]
+        project: PathBuf,
+        #[arg(long)]
+        spec: PathBuf,
+        #[arg(long)]
+        criteria: Option<PathBuf>,
+        #[arg(long, default_value = "fake")]
+        model: String,
+        #[arg(long, value_enum, default_value_t = TrustArg::Untrusted)]
+        trust: TrustArg,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum TrustArg {
+    Trusted,
+    Untrusted,
+    Auto,
+}
+
+impl From<TrustArg> for Trust {
+    fn from(value: TrustArg) -> Self {
+        match value {
+            TrustArg::Trusted => Trust::Trusted,
+            TrustArg::Untrusted => Trust::Untrusted,
+            TrustArg::Auto => Trust::Auto,
+        }
+    }
+}
