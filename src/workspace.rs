@@ -108,6 +108,11 @@ fn collect_modules(
             path: dir.to_path_buf(),
             source,
         })?;
+        // Skip symlinks: no file outside the approved project root may be
+        // read or elaborated through a link (PLAN.md 6.5).
+        if entry.file_type().map(|t| t.is_symlink()).unwrap_or(false) {
+            continue;
+        }
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
@@ -141,6 +146,11 @@ pub fn copy_project_excluding_build(src: &Path, dst: &Path) -> Result<(), String
     for entry in std::fs::read_dir(src).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         if entry.file_name() == ".lake" {
+            continue;
+        }
+        // Skip symlinks so copying never pulls in files from outside the
+        // approved root.
+        if entry.file_type().map(|t| t.is_symlink()).unwrap_or(false) {
             continue;
         }
         let target = dst.join(entry.file_name());
@@ -177,6 +187,9 @@ pub fn lib_root_dir(workspace: &Workspace) -> Option<String> {
 pub fn root_module_file(workspace: &Workspace) -> Option<PathBuf> {
     let entries = std::fs::read_dir(&workspace.root).ok()?;
     for entry in entries.flatten() {
+        if entry.file_type().map(|t| t.is_symlink()).unwrap_or(false) {
+            continue;
+        }
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.ends_with(".lean") && name != "lakefile.lean" && entry.path().is_file() {
             return Some(entry.path());

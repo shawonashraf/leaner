@@ -1,0 +1,5 @@
+name = "SecretProbe"
+defaultTargets = ["SecretProbe"]
+
+[[lean_lib]]
+name = "SecretProbe"

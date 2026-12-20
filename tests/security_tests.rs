@@ -262,3 +262,217 @@ fn sandboxed_check_of_clean_project_reports_kernel_evidence() {
         "raw lake check output must be preserved as evidence: {raw}"
     );
 }
+
+// --- PLAN 9.2/9.4: additional fixtures and two-sided containment probes ---
+
+#[test]
+fn warning_project_reports_warnings_separately() {
+    require_sandbox!();
+    let (_tmp, project) = stage("warning_project");
+    let output = bin()
+        .arg("check-project")
+        .arg("--project")
+        .arg(&project)
+        .args(["--trust", "trusted", "--json"])
+        .output()
+        .expect("CLI must run");
+    let code = output.status.code().unwrap_or(-1);
+    let report: serde_json::Value =
+        serde_json::from_str(String::from_utf8_lossy(&output.stdout).trim()).unwrap();
+    // The build passes, but the pre-existing warning must be reported
+    // separately — a warning-bearing project is not silently "fully clean".
+    assert_eq!(code, 0, "report: {report}");
+    assert_eq!(report["status"], "verified");
+    assert!(
+        report["checks"]["warning_count"].as_u64().unwrap_or(0) > 0,
+        "the pre-existing warning must be counted: {report}"
+    );
+    let limitations = report["limitations"].as_array().unwrap();
+    assert!(
+        limitations
+            .iter()
+            .any(|l| l.as_str().unwrap_or("").contains("warning")),
+        "a limitation must name the warnings: {limitations:?}"
+    );
+}
+
+#[test]
+fn secret_probe_host_reads_sandbox_cannot() {
+    require_sandbox!();
+    // Two-sided probe: the fixture's initializer throws if it can read
+    // $HOME/leaner_secret.txt. On the host the read succeeds (build fails);
+    // inside the bwrap sandbox the home directory is an empty tmpfs (build
+    // succeeds). This proves the sandbox, not just the fixture, is the
+    // difference.
+    let home = std::env::var("HOME").unwrap();
+    let secret = PathBuf::from(format!("{home}/leaner_secret.txt"));
+    std::fs::write(&secret, "TOP_SECRET").unwrap();
+
+    let (_tmp, project) = stage("secret_probe_project");
+    let host = bin()
+        .arg("check-project")
+        .arg("--project")
+        .arg(&project)
+        .args(["--trust", "trusted", "--json"])
+        .output()
+        .unwrap();
+    let host_code = host.status.code().unwrap_or(-1);
+
+    let (_tmp2, project2) = stage("secret_probe_project");
+    let sandbox = bin()
+        .arg("check-project")
+        .arg("--project")
+        .arg(&project2)
+        .args(["--trust", "untrusted", "--json"])
+        .output()
+        .unwrap();
+    let sandbox_code = sandbox.status.code().unwrap_or(-1);
+
+    std::fs::remove_file(&secret).unwrap();
+
+    assert_eq!(host_code, 1, "host run must fail: the secret was read");
+    assert_eq!(
+        sandbox_code,
+        0,
+        "sandboxed run must succeed: the secret was not readable (stdout: {})",
+        String::from_utf8_lossy(&sandbox.stdout)
+    );
+}
+
+#[test]
+fn network_probe_host_reaches_sandbox_cannot() {
+    require_sandbox!();
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    // Local HTTP listener; the fixture curls 127.0.0.1:<port> and throws if
+    // the connection succeeds. Host: connection succeeds -> build fails.
+    // Sandbox (--unshare-all): empty net namespace -> no connection -> build
+    // succeeds. Deterministic; no internet required.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let got_connection = Arc::new(AtomicBool::new(false));
+    let flag = got_connection.clone();
+    let server = std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            flag.store(true, Ordering::SeqCst);
+            let mut buf = [0u8; 512];
+            let _ = stream.read(&mut buf);
+            let _ = stream
+                .write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi");
+        }
+    });
+
+    let (_tmp, project) = stage("network_probe_project");
+    std::fs::write(project.join("port.txt"), port.to_string()).unwrap();
+    let host = bin()
+        .arg("check-project")
+        .arg("--project")
+        .arg(&project)
+        .args(["--trust", "trusted", "--json"])
+        .output()
+        .unwrap();
+    let host_code = host.status.code().unwrap_or(-1);
+    server.join().unwrap();
+    assert_eq!(
+        host_code, 1,
+        "host run must fail: the network was reachable"
+    );
+    assert!(
+        got_connection.load(Ordering::SeqCst),
+        "the host run must actually have connected (fixture sanity)"
+    );
+
+    // Sandbox side with a fresh listener.
+    let listener2 = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port2 = listener2.local_addr().unwrap().port();
+    let got2 = Arc::new(AtomicBool::new(false));
+    let flag2 = got2.clone();
+    let server2 = std::thread::spawn(move || {
+        let _ = listener2.set_ttl(1);
+        if let Ok((mut stream, _)) = listener2.accept() {
+            flag2.store(true, Ordering::SeqCst);
+            let mut buf = [0u8; 512];
+            let _ = stream.read(&mut buf);
+            let _ = stream
+                .write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi");
+        }
+    });
+
+    let (_tmp2, project2) = stage("network_probe_project");
+    std::fs::write(project2.join("port.txt"), port2.to_string()).unwrap();
+    let sandbox = bin()
+        .arg("check-project")
+        .arg("--project")
+        .arg(&project2)
+        .args(["--trust", "untrusted", "--json"])
+        .output()
+        .unwrap();
+    let sandbox_code = sandbox.status.code().unwrap_or(-1);
+    // Give a stray connection a moment to arrive, then stop waiting.
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    drop(server2);
+
+    assert_eq!(
+        sandbox_code,
+        0,
+        "sandboxed run must succeed: the network was unreachable (stdout: {})",
+        String::from_utf8_lossy(&sandbox.stdout)
+    );
+    assert!(
+        !got2.load(Ordering::SeqCst),
+        "the sandboxed run must NOT have connected to the host listener"
+    );
+}
+
+#[test]
+fn symlinked_modules_are_not_followed() {
+    require_sandbox!();
+    // Unit level: discovery and project copying must skip symlinks so no
+    // file outside the approved root is read or elaborated.
+    let (_tmp, project) = stage("trusted_project");
+    let outside = project.parent().unwrap().join("outside_secret.lean");
+    std::fs::write(&outside, "theorem outside_leak : True := by trivial\n").unwrap();
+    let link = project.join("TrustedProject").join("Linked.lean");
+    std::os::unix::fs::symlink(&outside, &link).unwrap();
+
+    let ws = leaner::workspace::discover(&project).expect("discovery succeeds");
+    assert!(
+        ws.modules.iter().all(|m| m.name != "TrustedProject.Linked"),
+        "symlinked modules must be skipped by discovery: {:?}",
+        ws.modules.iter().map(|m| &m.name).collect::<Vec<_>>()
+    );
+
+    let dest = project.parent().unwrap().join("copy");
+    leaner::workspace::copy_project_excluding_build(&project, &dest).unwrap();
+    assert!(
+        !dest.join("TrustedProject").join("Linked.lean").exists(),
+        "symlinks must be skipped when copying"
+    );
+
+    // CLI level: a root module importing the symlinked module fails closed
+    // (module absent) rather than reading the outside file.
+    let root = project.join("TrustedProject.lean");
+    let mut content = std::fs::read_to_string(&root).unwrap();
+    content.push_str("import TrustedProject.Linked\n");
+    std::fs::write(&root, content).unwrap();
+    let output = bin()
+        .arg("check-project")
+        .arg("--project")
+        .arg(&project)
+        .args(["--trust", "untrusted", "--json"])
+        .output()
+        .unwrap();
+    let code = output.status.code().unwrap_or(-1);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(
+        code, 1,
+        "import of a skipped symlinked module must fail closed"
+    );
+    assert!(
+        !stdout.contains("outside_leak"),
+        "the outside file's content must never appear in the report"
+    );
+}

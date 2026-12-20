@@ -1,0 +1,5 @@
+name = "NetworkProbe"
+defaultTargets = ["NetworkProbe"]
+
+[[lean_lib]]
+name = "NetworkProbe"
