@@ -75,6 +75,7 @@ pub fn check_project(request: &Request, runner: &dyn Runner) -> Report {
     };
 
     let mut report = Report::new(Status::Unverified);
+    report.stamp_request_context(request);
     report.project = Some(ProjectInfo::from((&workspace, hash)));
     report.semantic_alignment = Some("not_checked".to_string());
     report.subprocesses.push(record(&build_spec, &build_out));

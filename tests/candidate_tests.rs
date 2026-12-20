@@ -249,9 +249,7 @@ fn candidate_check_never_writes_into_the_project() {
     assert_eq!(before, after, "project source entries must not change");
     for name in &after {
         assert!(
-            !name.contains("candidate")
-                && !name.contains("LeanVerify")
-                && !name.contains("leaner"),
+            !name.contains("candidate") && !name.contains("LeanVerify") && !name.contains("leaner"),
             "unexpected verifier artifact in project: {name}"
         );
     }

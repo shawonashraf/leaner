@@ -38,6 +38,10 @@ pub enum RequestError {
     Io(#[from] std::io::Error),
     #[error("invalid criteria file: {0}")]
     InvalidCriteria(String),
+    #[error(
+        "allowed_axioms must be non-empty when provided; omit the field for the strict default set"
+    )]
+    EmptyAllowedAxioms,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -127,6 +131,16 @@ pub struct Request {
     /// program; a model-generated token must never be accepted here.
     #[serde(default)]
     pub human_approval: Option<String>,
+    /// Optional caller-configured axiom policy. When absent, the strict
+    /// default set (propext, Classical.choice, Quot.sound) applies. An
+    /// explicitly empty list is rejected at validation: it would make every
+    /// proof fail, which is a configuration error, not a policy.
+    #[serde(default)]
+    pub allowed_axioms: Option<Vec<String>>,
+    /// Declaration names the candidate must declare. Missing names fail the
+    /// candidate with the name recorded in the reason.
+    #[serde(default)]
+    pub required_declarations: Vec<String>,
 }
 
 impl Request {
@@ -146,6 +160,11 @@ impl Request {
             return Err(RequestError::InvalidMaxOutputBytes(
                 self.limits.max_output_bytes,
             ));
+        }
+        if let Some(axioms) = &self.allowed_axioms {
+            if axioms.is_empty() {
+                return Err(RequestError::EmptyAllowedAxioms);
+            }
         }
         match self.mode {
             Mode::FormalizeAndCheck => match &self.specification {

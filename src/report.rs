@@ -146,6 +146,13 @@ pub struct ReferenceCheckReport {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct LimitsInfo {
+    pub timeout_seconds: u64,
+    pub max_attempts: u32,
+    pub max_output_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct Report {
     pub schema_version: u32,
     pub status: Status,
@@ -167,6 +174,12 @@ pub struct Report {
     pub reference_check: Option<ReferenceCheckReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub human_approval: Option<String>,
+    /// Hash of the exact specification text, when one was supplied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub specification_hash: Option<String>,
+    /// Echo of the request limits, so the report is self-describing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limits: Option<LimitsInfo>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub diagnostics: Vec<Diagnostic>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
@@ -191,6 +204,8 @@ impl Report {
             semantic_alignment: None,
             reference_check: None,
             human_approval: None,
+            specification_hash: None,
+            limits: None,
             diagnostics: Vec::new(),
             subprocesses: Vec::new(),
             attempts: Vec::new(),
@@ -201,6 +216,19 @@ impl Report {
     pub fn with_reason(mut self, reason: impl Into<String>) -> Self {
         self.reason = Some(reason.into());
         self
+    }
+
+    /// Stamp report provenance that comes from the request itself:
+    /// the specification hash and the limits echo (PLAN.md section 4.2).
+    pub fn stamp_request_context(&mut self, request: &crate::request::Request) {
+        if let Some(spec) = &request.specification {
+            self.specification_hash = Some(crate::hash::sha256_hex(spec.as_bytes()));
+        }
+        self.limits = Some(LimitsInfo {
+            timeout_seconds: request.limits.timeout_seconds,
+            max_attempts: request.limits.max_attempts,
+            max_output_bytes: request.limits.max_output_bytes,
+        });
     }
 
     pub fn to_json(&self) -> String {

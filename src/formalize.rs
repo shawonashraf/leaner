@@ -224,6 +224,7 @@ pub fn formalize_and_check(
         }
     }
 
+    report.stamp_request_context(request);
     report.limitations.push(
         "semantic alignment with the natural-language specification was not checked unless a reference check or human approval record says otherwise; a formal verdict covers only the statement Lean actually checked".to_string(),
     );

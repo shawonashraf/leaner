@@ -78,6 +78,8 @@ fn make_request(project: &Path, max_attempts: u32) -> Request {
         output_dir: None,
         reference_statement: None,
         human_approval: None,
+        allowed_axioms: None,
+        required_declarations: Vec::new(),
     }
 }
 

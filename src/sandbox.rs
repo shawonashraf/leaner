@@ -116,6 +116,7 @@ pub fn check_project_untrusted(request: &Request, runner: &dyn Runner) -> (Repor
     };
 
     let mut report = Report::new(Status::Unverified);
+    report.stamp_request_context(request);
     report.project = Some(ProjectInfo::from((&workspace, hash)));
     report.semantic_alignment = Some("not_checked".to_string());
     report.subprocesses.push(record_with_raw(&spec, &out));

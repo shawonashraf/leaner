@@ -204,6 +204,16 @@ pub fn check_axiom_policy(
     Ok(())
 }
 
+/// Check that every required declaration name is declared by the candidate.
+/// Returns the first missing name, so the reason can name it exactly.
+pub fn first_missing_required_declaration(source: &str, required: &[String]) -> Option<String> {
+    let declared = extract_declaration_names(source);
+    required
+        .iter()
+        .find(|name| !declared.iter().any(|d| d == *name))
+        .cloned()
+}
+
 #[derive(Debug, Error)]
 pub enum CandidateError {
     #[error("candidate declares no theorem or lemma; there is nothing to audit")]

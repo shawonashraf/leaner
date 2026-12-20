@@ -68,11 +68,14 @@ fn forbidden_constructs(request: &Request) -> Vec<String> {
     }
 }
 
-fn allowed_axioms() -> Vec<String> {
-    DEFAULT_ALLOWED_AXIOMS
-        .iter()
-        .map(|s| s.to_string())
-        .collect()
+fn allowed_axioms(request: &Request) -> Vec<String> {
+    match &request.allowed_axioms {
+        Some(axioms) => axioms.clone(),
+        None => DEFAULT_ALLOWED_AXIOMS
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+    }
 }
 
 /// Extract failed steps from a comparator / lake-check JSON report.
@@ -154,7 +157,7 @@ pub fn run_comparator(
     std::fs::write(work.join(&solution_rel), candidate_source)
         .map_err(|e| Box::new(infra_error(format!("cannot write solution module: {e}"))))?;
 
-    let permitted = allowed_axioms();
+    let permitted = allowed_axioms(request);
     let config = serde_json::json!({
         "challenge_module": format!("{lib_root}.LeanVerifyChallenge"),
         "solution_module": format!("{lib_root}.LeanVerifySolution"),
@@ -230,6 +233,7 @@ pub fn check_candidate_with_reference(
     runner: &dyn Runner,
 ) -> Report {
     let mut report = Report::new(Status::Unverified);
+    report.stamp_request_context(request);
     report.semantic_alignment = Some("not_checked".to_string());
 
     // Denylist before anything executes.
@@ -239,6 +243,17 @@ pub fn check_candidate_with_reference(
         report.reason = Some(format!(
             "forbidden construct '{}' detected at line {}; candidate rejected without execution",
             hit.construct, hit.line
+        ));
+        return report;
+    }
+
+    if let Some(missing) = crate::audit::first_missing_required_declaration(
+        candidate_source,
+        &request.required_declarations,
+    ) {
+        report.status = Status::Failed;
+        report.reason = Some(format!(
+            "candidate does not declare required declaration '{missing}'"
         ));
         return report;
     }
@@ -258,7 +273,7 @@ pub fn check_candidate_with_reference(
         attempt,
     });
 
-    let permitted = allowed_axioms();
+    let permitted = allowed_axioms(request);
     let reference_check = ReferenceCheckReport {
         judgement: outcome.judgement.clone(),
         sandboxed: outcome.sandboxed,

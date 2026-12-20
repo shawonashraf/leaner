@@ -44,13 +44,28 @@ fn forbidden_constructs(request: &Request) -> Vec<String> {
 }
 
 fn allowed_axioms(request: &Request) -> Vec<String> {
-    // The request contract gains an allowed_axioms field in a later phase;
-    // strict mode always uses the default set for now.
-    let _ = request;
-    DEFAULT_ALLOWED_AXIOMS
-        .iter()
-        .map(|s| s.to_string())
-        .collect()
+    match &request.allowed_axioms {
+        Some(axioms) => axioms.clone(),
+        None => DEFAULT_ALLOWED_AXIOMS
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+    }
+}
+
+/// Fail the candidate when a required declaration is missing, naming it.
+fn check_required_declarations(request: &Request, source: &str, report: &mut Report) -> bool {
+    if let Some(missing) =
+        crate::audit::first_missing_required_declaration(source, &request.required_declarations)
+    {
+        report.status = Status::Failed;
+        report.reason = Some(format!(
+            "candidate does not declare required declaration '{missing}'"
+        ));
+        true
+    } else {
+        false
+    }
 }
 
 /// Write the audit module to a unique file outside the project tree and
@@ -88,6 +103,7 @@ pub fn check_candidate(
     runner: &dyn Runner,
 ) -> Report {
     let mut report = Report::new(Status::Unverified);
+    report.stamp_request_context(request);
     report.semantic_alignment = Some("not_checked".to_string());
 
     // Layer 1: denylist scan before anything is executed. Known-bad code is
@@ -114,6 +130,10 @@ pub fn check_candidate(
             "semantic alignment with the natural-language specification was not checked"
                 .to_string(),
         );
+        return report;
+    }
+
+    if check_required_declarations(request, &candidate.source, &mut report) {
         return report;
     }
 
@@ -312,6 +332,7 @@ pub fn check_candidate_untrusted(
     use crate::sandbox::detect_capabilities;
 
     let mut report = Report::new(Status::Unverified);
+    report.stamp_request_context(request);
     report.semantic_alignment = Some("not_checked".to_string());
 
     if !request.project.join("lake-manifest.json").is_file() {
@@ -342,6 +363,10 @@ pub fn check_candidate_untrusted(
             "forbidden construct '{}' detected at line {}; candidate rejected without execution",
             hit.construct, hit.line
         ));
+        return (report, 1);
+    }
+
+    if check_required_declarations(request, &candidate.source, &mut report) {
         return (report, 1);
     }
 
