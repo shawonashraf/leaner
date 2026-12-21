@@ -209,3 +209,83 @@ fn identical_inputs_produce_identical_verdicts() {
     assert_eq!(c1r["status"], c2r["status"]);
     assert_eq!(c1r["generated"]["sha256"], c2r["generated"]["sha256"]);
 }
+
+#[test]
+fn relative_project_path_elaborates_modules_correctly() {
+    if !lake_available() {
+        eprintln!("SKIP: lake toolchain not available");
+        return;
+    }
+    // Regression test: a relative --project path must not silently skip
+    // module elaboration (root.join(rel) was interpreted against the
+    // subprocess cwd, double-prefixing the path).
+    let (_tmp, project) = stage("trusted_project");
+    let parent = project.parent().unwrap().to_path_buf();
+    let rel = project.file_name().unwrap().to_str().unwrap().to_string();
+
+    let run_relative = |proj_rel: &str| -> (i32, serde_json::Value) {
+        let output = Command::new(env!("CARGO_BIN_EXE_leaner"))
+            .arg("check-project")
+            .arg("--project")
+            .arg(proj_rel)
+            .args(["--trust", "trusted", "--json"])
+            .current_dir(&parent)
+            .output()
+            .expect("CLI must run");
+        let code = output.status.code().unwrap_or(-1);
+        let report: serde_json::Value =
+            serde_json::from_str(String::from_utf8_lossy(&output.stdout).trim())
+                .expect("stdout must be one JSON report");
+        (code, report)
+    };
+
+    // Valid project via relative path: every module subprocess must have
+    // actually run lean successfully (exit 0), not failed with
+    // file-not-found while the report still claims success.
+    let (code, report) = run_relative(&rel);
+    assert_eq!(code, 0, "report: {report}");
+    assert_eq!(report["status"], "verified");
+    let root = report["project"]["root"].as_str().unwrap_or("");
+    assert!(
+        root.starts_with('/'),
+        "project root must be absolute: {root}"
+    );
+    let subs = report["subprocesses"].as_array().unwrap();
+    let module_runs: Vec<_> = subs
+        .iter()
+        .filter(|s| s["args"].as_array().map(|a| a.len() >= 4).unwrap_or(false))
+        .collect();
+    assert!(
+        !module_runs.is_empty(),
+        "module elaboration must be recorded"
+    );
+    for s in &module_runs {
+        assert_eq!(
+            s["exit_code"].as_i64(),
+            Some(0),
+            "module elaboration must succeed with a relative project path: {s}"
+        );
+    }
+
+    // Failing project via relative path: diagnostics must be captured.
+    let (_tmp2, bad) = stage("failing_project");
+    let bad_parent = bad.parent().unwrap().to_path_buf();
+    let bad_rel = bad.file_name().unwrap().to_str().unwrap().to_string();
+    let output = Command::new(env!("CARGO_BIN_EXE_leaner"))
+        .arg("check-project")
+        .arg("--project")
+        .arg(&bad_rel)
+        .args(["--trust", "trusted", "--json"])
+        .current_dir(&bad_parent)
+        .output()
+        .expect("CLI must run");
+    let code = output.status.code().unwrap_or(-1);
+    let report: serde_json::Value =
+        serde_json::from_str(String::from_utf8_lossy(&output.stdout).trim()).unwrap();
+    assert_eq!(code, 1, "report: {report}");
+    assert!(
+        report["checks"]["error_count"].as_u64().unwrap_or(0) > 0,
+        "Lean errors must be captured with a relative project path: {report}"
+    );
+    assert_eq!(report["checks"]["lean_acceptance"], "failed");
+}

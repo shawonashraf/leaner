@@ -1,0 +1,4 @@
+A 2-layer MLP (Linear 784 -> 128, ReLU, Linear 128 -> 10) maps a batch of
+flattened 28x28 images with input shape [B, 784] to logits with shape
+[B, 10] for every batch size B. An input whose last dimension does not
+match the first layer's input width (784) must be rejected, not guessed.

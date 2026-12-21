@@ -1,0 +1,5 @@
+name = "MlpExample"
+defaultTargets = ["MlpExample"]
+
+[[lean_lib]]
+name = "MlpExample"

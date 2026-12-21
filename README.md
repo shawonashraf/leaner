@@ -12,8 +12,11 @@ of the natural-language request, so formal verification and natural-language
 conformance are reported as separate results. Semantic alignment is **not
 automatic** — see [Limitations](#limitations).
 
-Implemented per `PLAN.md`, in test-first phases
-(Phase 0 probes → Phase 6). Probe evidence: `docs/phase0-probes.md`.
+Implemented per [`PLAN.md`](PLAN.md), in test-first phases
+(Phase 0 probes → Phase 7). Probe evidence: [`docs/phase0-probes.md`](docs/phase0-probes.md);
+real example runs: [`docs/example-runs.md`](docs/example-runs.md);
+PyTorch MLP workload: [`docs/pytorch-mlp-example.md`](docs/pytorch-mlp-example.md).
+Agent guidance: [`AGENTS.md`](AGENTS.md). License: [MIT](LICENSE).
 
 ## Prerequisites
 
@@ -256,10 +259,22 @@ single accuracy number). Observed on the pinned toolchain:
 The weakened-statement task keeps semantic alignment below 1 and drives
 the false accept rate to zero, per the Phase 6 acceptance criterion.
 
+## Examples
+
+- [`examples/pytorch_mlp/`](examples/pytorch_mlp/) — a PyTorch 2-layer MLP
+  (784 → 128 → 10) whose shape propositions are extracted statically
+  (AST only, never executed) and verified by Lean; includes a negative
+  control showing a compiles-but-different candidate is rejected.
+  Walkthrough: [docs/pytorch-mlp-example.md](docs/pytorch-mlp-example.md).
+- [`docs/example-runs.md`](docs/example-runs.md) — ten real command runs
+  with captured exit codes and report fields (trusted/untrusted projects,
+  candidate policy rejections, reference alignment, semantic rejection,
+  cache hits, evaluation metrics).
+
 ## Development
 
 ```text
-cargo test        # 113 tests: unit, integration, end-to-end, security, eval
+cargo test        # 117 tests: unit, integration, end-to-end, security, eval, examples
 cargo clippy --all-targets
 cargo fmt
 ```

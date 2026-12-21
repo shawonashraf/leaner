@@ -1,0 +1,17 @@
+{
+  "source": "mlp.py (parsed statically, never executed)",
+  "layers": [
+    [
+      784,
+      128
+    ],
+    [
+      128,
+      10
+    ]
+  ],
+  "input_width": 784,
+  "output_width": 10,
+  "activations": "relu (shape-preserving)",
+  "supported": true
+}

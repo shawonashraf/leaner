@@ -252,3 +252,34 @@ fn untrusted_formal_pass_with_human_approval_is_verified() {
     assert_eq!(report["semantic_alignment"], "approved_by_human");
     assert_eq!(report["human_approval"], "reviewer=bob ticket=SEC-456");
 }
+
+#[test]
+fn untrusted_candidate_with_relative_project_path() {
+    require_sandbox!();
+    // Regression: relative --project must not break the sandboxed
+    // candidate flow (root module import append used the wrong base).
+    let (_tmp, project) = stage("trusted_project");
+    let parent = project.parent().unwrap().to_path_buf();
+    let rel = project.file_name().unwrap().to_str().unwrap().to_string();
+    let candidate = fixtures_dir().join("candidates/valid.lean");
+    let spec = fixtures_dir().join("candidates/spec.txt");
+    let output = Command::new(env!("CARGO_BIN_EXE_leaner"))
+        .arg("formalize-and-check")
+        .arg("--project")
+        .arg(&rel)
+        .arg("--spec")
+        .arg(&spec)
+        .arg("--candidate")
+        .arg(&candidate)
+        .args(["--trust", "untrusted", "--json"])
+        .current_dir(&parent)
+        .output()
+        .expect("CLI must run");
+    let code = output.status.code().unwrap_or(-1);
+    let report: serde_json::Value =
+        serde_json::from_str(String::from_utf8_lossy(&output.stdout).trim())
+            .expect("stdout must be one JSON report");
+    assert_eq!(code, 0, "report: {report}");
+    assert_eq!(report["status"], "formally_verified");
+    assert_eq!(report["verified_scope"], "sandboxed_formal_only");
+}

@@ -417,8 +417,10 @@ pub fn check_candidate_untrusted(
     }
     // Make the candidate module reachable from the root module so the
     // sandboxed build elaborates it.
+    // Strip against the canonicalized workspace root, not the (possibly
+    // relative) request path, so relative --project values work.
     let root_rel = root_module
-        .strip_prefix(&request.project)
+        .strip_prefix(&ws.root)
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|_| std::path::PathBuf::from("Root.lean"));
     let import_line = format!("\nimport {lib_root}.LeanVerifyCandidate\n");

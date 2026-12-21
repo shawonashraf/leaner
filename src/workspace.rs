@@ -47,6 +47,15 @@ pub struct Workspace {
 pub const MAX_MODULES: usize = 100;
 
 pub fn discover(root: &Path) -> Result<Workspace, WorkspaceError> {
+    // Canonicalize so every derived path is absolute: subprocess cwds and
+    // module paths are built from this root, and a relative root would be
+    // re-interpreted against a different working directory (silently
+    // skipping elaboration). Symlinks in the root itself are resolved here;
+    // symlinks *inside* the tree are skipped during collection.
+    let root = &std::fs::canonicalize(root).map_err(|source| WorkspaceError::Read {
+        path: root.to_path_buf(),
+        source,
+    })?;
     let toolchain = std::fs::read_to_string(root.join("lean-toolchain"))
         .map_err(|source| WorkspaceError::Read {
             path: root.join("lean-toolchain"),
