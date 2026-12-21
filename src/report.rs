@@ -153,6 +153,30 @@ pub struct LimitsInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CriterionCoverage {
+    pub criterion_id: String,
+    pub criterion_text: String,
+    pub declaration: String,
+    pub verified_by_lean: bool,
+    #[serde(default)]
+    pub axioms: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProposalInfo {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub formal_statement: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assumptions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub criteria_coverage: Vec<CriterionCoverage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Report {
     pub schema_version: u32,
     pub status: Status,
@@ -166,6 +190,8 @@ pub struct Report {
     pub project: Option<ProjectInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub generated: Option<GeneratedInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<ProposalInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checks: Option<Checks>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -204,6 +230,7 @@ impl Report {
             reason: None,
             project: None,
             generated: None,
+            proposal: None,
             checks: None,
             semantic_alignment: None,
             reference_check: None,

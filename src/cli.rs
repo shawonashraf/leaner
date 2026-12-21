@@ -43,8 +43,22 @@ pub enum Commands {
         spec: PathBuf,
         #[arg(long)]
         criteria: Option<PathBuf>,
+        /// Model adapter or model name: `fake` (scripted tests), `openai`
+        /// (uses MODEL_NAME from env/.env), or an explicit model ID such as
+        /// `mistral-5-nano` via an OpenAI-compatible endpoint.
         #[arg(long, default_value = "fake")]
         model: String,
+        /// Base URL for an OpenAI-compatible chat-completions endpoint
+        /// (overrides LLM_BASE_URL / OPENAI_BASE_URL).
+        #[arg(long)]
+        llm_base_url: Option<String>,
+        /// Path to a `.env` file containing LLM_BASE_URL, MODEL_NAME, and
+        /// LLM_API_KEY (defaults to `.env` in the current directory if present).
+        #[arg(long)]
+        env_file: Option<PathBuf>,
+        /// Maximum bounded repair attempts (1..=10, default 4).
+        #[arg(long)]
+        max_attempts: Option<u32>,
         /// Script file for the fake model adapter: a JSON array whose
         /// entries are served as successive raw model responses.
         #[arg(long)]
@@ -58,6 +72,9 @@ pub enum Commands {
         /// are not restricted (configure this in strict deployments).
         #[arg(long = "allowed-import")]
         allowed_imports: Vec<String>,
+        /// Declaration names the candidate must declare. Repeatable.
+        #[arg(long = "required-decl")]
+        required_declarations: Vec<String>,
         /// Trusted reference statements (challenge) for semantic alignment
         /// via lake comparator. The candidate is checked against these
         /// statements with its build sandboxed.

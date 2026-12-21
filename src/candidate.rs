@@ -475,10 +475,12 @@ pub fn check_candidate_untrusted(
     }
 
     let parsed: Option<serde_json::Value> = serde_json::from_str(out.stdout.trim()).ok();
-    let mut texts = vec![out.stdout.clone(), out.stderr.clone()];
+    let mut texts = Vec::new();
     if let Some(parsed) = &parsed {
         collect_strings(parsed, &mut texts);
     }
+    texts.push(out.stdout.clone());
+    texts.push(out.stderr.clone());
     let combined = texts.join("\n");
     let judgement = parsed
         .as_ref()

@@ -158,6 +158,18 @@ fn parses_axiom_report_for_primed_theorem_name() {
 }
 
 #[test]
+fn parses_info_axiom_line_with_trailing_json_or_log_text() {
+    let raw = r#"{"stdout":"info: M.lean:1:0: 'LeanVerifyCandidate.t' depends on axioms: [propext, Classical.choice]\nBuilt OK"}}"#;
+    let reports = leaner::audit::parse_info_axiom_lines(raw);
+    assert_eq!(reports.len(), 1);
+    assert_eq!(reports[0].theorem, "LeanVerifyCandidate.t");
+    assert_eq!(
+        reports[0].axioms,
+        vec!["propext".to_string(), "Classical.choice".to_string()]
+    );
+}
+
+#[test]
 fn ignores_non_axiom_information_messages() {
     let diags = vec![info_diag("some other information")];
     assert!(parse_axiom_reports(&diags).is_empty());

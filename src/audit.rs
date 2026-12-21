@@ -127,8 +127,11 @@ fn parse_axiom_message(text: &str) -> Option<AxiomReport> {
         })
     } else if let Some(end) = rest.find(list_marker) {
         let name = &rest[..end];
-        let list = &rest[end + list_marker.len()..];
-        let list = list.strip_suffix(']').unwrap_or(list);
+        let after_bracket = &rest[end + list_marker.len()..];
+        let list = match after_bracket.find(']') {
+            Some(close) => &after_bracket[..close],
+            None => after_bracket,
+        };
         let axioms = list
             .split(',')
             .map(|s| s.trim().to_string())

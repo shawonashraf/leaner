@@ -233,3 +233,33 @@ pub fn source_hash(workspace: &Workspace) -> Result<String, WorkspaceError> {
     }
     Ok(format!("sha256:{:x}", hasher.finalize()))
 }
+
+/// Read discovered `.lean` modules as data up to a hard byte budget so a
+/// model adapter can see the target project's types and definitions without
+/// executing any project code.
+pub fn collect_context_snippets(workspace: &Workspace, max_bytes: usize) -> Vec<(String, String)> {
+    let mut snippets = Vec::new();
+    let mut used = 0usize;
+    for module in &workspace.modules {
+        if used >= max_bytes {
+            break;
+        }
+        let path = workspace.root.join(&module.rel_path);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let remaining = max_bytes - used;
+        let content = if text.len() <= remaining {
+            text
+        } else {
+            let mut end = remaining;
+            while end > 0 && !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            format!("{}\n-- [truncated]", &text[..end])
+        };
+        used += content.len();
+        snippets.push((module.name.clone(), content));
+    }
+    snippets
+}
