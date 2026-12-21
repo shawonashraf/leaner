@@ -26,6 +26,10 @@ jobs:
         run: |
           curl -sSfL https://elan.lean-lang.org/elan-init.sh -o /tmp/elan-init.sh
           sh /tmp/elan-init.sh -y --default-toolchain none
+          # GITHUB_PATH only affects *subsequent* steps; export PATH here so
+          # elan is usable within this step (previously failed with
+          # "elan: command not found" on every run since the workflow's creation).
+          export PATH="$HOME/.elan/bin:$PATH"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           elan toolchain install leanprover/lean4:v4.37.1
           elan default leanprover/lean4:v4.37.1
