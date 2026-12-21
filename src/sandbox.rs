@@ -36,11 +36,30 @@ fn find_in_path(program: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Probe that bwrap actually works (unprivileged user namespaces may be
+/// disabled even when the binary exists). Runs a trivial sandboxed command.
+fn bwrap_works(runner: &dyn Runner) -> bool {
+    let spec = CommandSpec::new(
+        "bwrap",
+        &["--unshare-all", "--ro-bind", "/", "/", "/bin/true"],
+        &std::env::temp_dir(),
+    );
+    let limits = Limits {
+        timeout_seconds: 15,
+        max_attempts: 1,
+        max_output_bytes: 64 * 1024,
+    };
+    match runner.run(&spec, &limits) {
+        Ok(out) => out.exit_code == Some(0),
+        Err(_) => false,
+    }
+}
+
 /// Detect sandbox capabilities. `lake help check` runs in a neutral
 /// temporary directory and only prints help text; no project configuration
 /// is evaluated.
 pub fn detect_capabilities(runner: &dyn Runner) -> Capabilities {
-    let bwrap = find_in_path("bwrap");
+    let bwrap = find_in_path("bwrap") && bwrap_works(runner);
     let lake_check = if find_in_path("lake") {
         let probe_dir = std::env::temp_dir();
         let spec = CommandSpec::new("lake", &["help", "check"], &probe_dir);

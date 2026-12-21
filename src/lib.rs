@@ -5,6 +5,7 @@
 //! It never decides on its own that a proof is correct.
 
 pub mod audit;
+pub mod cache;
 pub mod candidate;
 pub mod check;
 pub mod cli;

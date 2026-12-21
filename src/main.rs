@@ -6,6 +6,7 @@
 use std::process::ExitCode;
 
 use clap::Parser;
+use leaner::cache::{compute_key, CacheStore};
 use leaner::candidate::{check_candidate_untrusted, CandidateInput};
 use leaner::check::check_project;
 use leaner::cli::{Cli, Commands};
@@ -39,7 +40,47 @@ fn run(cli: Cli) -> u8 {
     code
 }
 
+/// Cache wrapper (PLAN.md 6.6): deterministic direct runs (check-project,
+/// direct --candidate) are served from / stored in the result cache when
+/// --cache-dir is set. Model-driven runs are never cached.
 fn execute(
+    request: &Request,
+    candidate: Option<CandidateInput>,
+    cli_model: Option<String>,
+    cli_model_script: Option<std::path::PathBuf>,
+) -> (Report, u8) {
+    let candidate_source = candidate.as_ref().map(|c| c.source.as_str());
+    let key = match &request.cache_dir {
+        Some(_) => compute_key(request, candidate_source),
+        None => None,
+    };
+    let store = request.cache_dir.as_deref().map(CacheStore::new);
+
+    if let (Some(store), Some(key)) = (&store, &key) {
+        if let Some(mut report) = store.get(key) {
+            report.cache_status = Some("hit".to_string());
+            report.limitations.push(
+                "served from the deterministic result cache; every key input (project, manifest, toolchain, candidate, specification, policy) is unchanged".to_string(),
+            );
+            let code = report.status.exit_code();
+            return (report, code as u8);
+        }
+    }
+
+    let (report, code) = execute_uncached(request, candidate, cli_model, cli_model_script);
+
+    if let (Some(store), Some(key)) = (&store, &key) {
+        // Never cache infrastructure errors; a later run may succeed.
+        if report.status != Status::Error {
+            let mut stored = report.clone();
+            stored.cache_status = None;
+            store.put(key, &stored);
+        }
+    }
+    (report, code)
+}
+
+fn execute_uncached(
     request: &Request,
     candidate: Option<CandidateInput>,
     cli_model: Option<String>,
@@ -162,6 +203,7 @@ fn build_request(cli: &Cli) -> Result<BuiltRequest, String> {
         Commands::CheckProject {
             project,
             trust,
+            cache_dir,
             json,
         } => Ok((
             Request {
@@ -179,6 +221,7 @@ fn build_request(cli: &Cli) -> Result<BuiltRequest, String> {
                 human_approval: None,
                 allowed_axioms: None,
                 required_declarations: Vec::new(),
+                cache_dir: cache_dir.clone(),
             },
             *json,
             None,
@@ -197,6 +240,7 @@ fn build_request(cli: &Cli) -> Result<BuiltRequest, String> {
             human_approval,
             trust,
             output_dir,
+            cache_dir,
             json,
         } => {
             let specification = request::load_specification(spec)
@@ -242,6 +286,7 @@ fn build_request(cli: &Cli) -> Result<BuiltRequest, String> {
                     human_approval: human_approval.clone(),
                     allowed_axioms: None,
                     required_declarations: Vec::new(),
+                    cache_dir: cache_dir.clone(),
                 },
                 *json,
                 candidate_input,

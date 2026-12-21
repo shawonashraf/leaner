@@ -141,6 +141,10 @@ pub struct Request {
     /// candidate with the name recorded in the reason.
     #[serde(default)]
     pub required_declarations: Vec<String>,
+    /// Optional directory for the deterministic result cache (PLAN.md 6.6).
+    /// Without it, nothing is cached.
+    #[serde(default)]
+    pub cache_dir: Option<PathBuf>,
 }
 
 impl Request {

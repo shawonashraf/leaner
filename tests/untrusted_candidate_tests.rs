@@ -26,11 +26,10 @@ fn lake_available() -> bool {
 }
 
 fn bwrap_available() -> bool {
-    std::env::var("PATH")
-        .map(|p| {
-            p.split(':')
-                .any(|dir| Path::new(dir).join("bwrap").is_file())
-        })
+    std::process::Command::new("bwrap")
+        .args(["--unshare-all", "--ro-bind", "/", "/", "/bin/true"])
+        .output()
+        .map(|o| o.status.success())
         .unwrap_or(false)
 }
 

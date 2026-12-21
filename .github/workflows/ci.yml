@@ -1,0 +1,57 @@
+# CI for leaner (PLAN.md Phase 7).
+#
+# Runs fmt, clippy, and the full test suite against the pinned Lean
+# toolchain. Tests that need lake/bwrap skip with a clear message when the
+# toolchain or a working sandbox is unavailable — they never silently pass.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install elan and the pinned Lean toolchain
+        run: |
+          curl -sSfL https://elan.lean-lang.org/elan-init.sh -o /tmp/elan-init.sh
+          sh /tmp/elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          elan toolchain install leanprover/lean4:v4.37.1
+          elan default leanprover/lean4:v4.37.1
+          lean --version
+          lake --version
+
+      - name: Install bubblewrap and enable unprivileged user namespaces
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap curl
+          # Needed for lake check / lake comparator sandboxes. Placement
+          # varies by Ubuntu release; ignore failures — sandbox tests skip
+          # cleanly when a working bwrap is unavailable.
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --unshare-all --ro-bind / / /bin/true && echo "bwrap works" \
+            || echo "bwrap unavailable; sandbox tests will skip"
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Format check
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test -- --test-threads=4

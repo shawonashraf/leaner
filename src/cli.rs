@@ -28,6 +28,9 @@ pub enum Commands {
         project: PathBuf,
         #[arg(long, value_enum, default_value_t = TrustArg::Untrusted)]
         trust: TrustArg,
+        /// Directory for the deterministic result cache (PLAN.md 6.6).
+        #[arg(long)]
+        cache_dir: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -69,6 +72,9 @@ pub enum Commands {
         trust: TrustArg,
         #[arg(long)]
         output_dir: Option<PathBuf>,
+        /// Directory for the deterministic result cache (PLAN.md 6.6).
+        #[arg(long)]
+        cache_dir: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },

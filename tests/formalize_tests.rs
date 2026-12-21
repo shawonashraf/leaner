@@ -80,6 +80,7 @@ fn make_request(project: &Path, max_attempts: u32) -> Request {
         human_approval: None,
         allowed_axioms: None,
         required_declarations: Vec::new(),
+        cache_dir: None,
     }
 }
 

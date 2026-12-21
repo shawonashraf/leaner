@@ -4,14 +4,14 @@
 //! its argument vector, exit code, duration, and output sizes so a result
 //! can be reproduced.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::diagnostics::Diagnostic;
 use crate::workspace::Workspace;
 
 pub const SCHEMA_VERSION: u32 = 1;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     /// All requested checks passed under the declared policy and scope.
@@ -46,7 +46,7 @@ impl Status {
 /// Exit code 5: required sandbox or isolation was unavailable.
 pub const EXIT_SANDBOX_UNAVAILABLE: i32 = 5;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectInfo {
     pub root: String,
     pub name: String,
@@ -69,7 +69,7 @@ impl From<(&Workspace, String)> for ProjectInfo {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SubprocessRecord {
     pub program: String,
     pub args: Vec<String>,
@@ -88,27 +88,27 @@ pub struct SubprocessRecord {
     pub raw_stderr: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TheoremAxioms {
     pub theorem: String,
     pub axioms: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AxiomAudit {
     pub result: String,
     pub allowed: Vec<String>,
     pub observed: Vec<TheoremAxioms>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GeneratedInfo {
     pub path: String,
     pub sha256: String,
     pub attempt: u32,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Checks {
     pub project_build: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -119,7 +119,7 @@ pub struct Checks {
     pub warning_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttemptRecord {
     pub attempt: u32,
     pub result: String,
@@ -127,13 +127,13 @@ pub struct AttemptRecord {
     pub diagnostic_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FailedStep {
     pub step: String,
     pub message: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReferenceCheckReport {
     pub judgement: String,
     pub sandboxed: bool,
@@ -145,14 +145,14 @@ pub struct ReferenceCheckReport {
     pub config_sha256: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LimitsInfo {
     pub timeout_seconds: u64,
     pub max_attempts: u32,
     pub max_output_bytes: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Report {
     pub schema_version: u32,
     pub status: Status,
@@ -180,6 +180,10 @@ pub struct Report {
     /// Echo of the request limits, so the report is self-describing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limits: Option<LimitsInfo>,
+    /// "hit" when the verdict was served from the deterministic result
+    /// cache; absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_status: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub diagnostics: Vec<Diagnostic>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
@@ -206,6 +210,7 @@ impl Report {
             human_approval: None,
             specification_hash: None,
             limits: None,
+            cache_status: None,
             diagnostics: Vec::new(),
             subprocesses: Vec::new(),
             attempts: Vec::new(),
