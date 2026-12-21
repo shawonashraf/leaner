@@ -48,6 +48,7 @@ README.md        user-facing overview, usage, trust model, limitations
 AGENTS.md        this file
 LICENSE          MIT
 .github/workflows/ci.yml   fmt + clippy -D warnings + full test suite
+.github/workflows/pages.yml  deploys site/ to GitHub Pages on changes
 src/
   lib.rs         module wiring
   main.rs        CLI entry, exit codes, cache wrapper
@@ -81,6 +82,9 @@ fixtures/        Lake projects and candidate files (malicious fixtures
 examples/        runnable examples (pytorch_mlp: static AST shape
                  extraction + Lean shape IR + candidate/reference flows)
 docs/            probe evidence and example runs with real captured outputs
+site/            static project website (plain HTML/CSS, no build step);
+                 deployed to GitHub Pages by .github/workflows/pages.yml —
+                 keep content in sync with README facts and figures
 ```
 
 ## Hard rules for changes

@@ -13,7 +13,8 @@ conformance are reported as separate results. Semantic alignment is **not
 automatic** — see [Limitations](#limitations).
 
 Implemented per [`PLAN.md`](PLAN.md), in test-first phases
-(Phase 0 probes → Phase 7). Probe evidence: [`docs/phase0-probes.md`](docs/phase0-probes.md);
+(Phase 0 probes → Phase 7). Project website (GitHub Pages):
+<https://shawonashraf.github.io/leaner/>. Probe evidence: [`docs/phase0-probes.md`](docs/phase0-probes.md);
 real example runs: [`docs/example-runs.md`](docs/example-runs.md);
 PyTorch MLP workload: [`docs/pytorch-mlp-example.md`](docs/pytorch-mlp-example.md).
 Agent guidance: [`AGENTS.md`](AGENTS.md). License: [MIT](LICENSE).
