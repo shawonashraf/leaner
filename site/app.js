@@ -1,7 +1,7 @@
 /* Interactive client-side logic for the leaner documentation site.
  * Zero external dependencies. Mirrors src/audit.rs rules for the policy simulator
  * and embeds real captured evidence from docs/example-runs.md, docs/pytorch-mlp-example.md,
- * and fixtures/eval/dataset.json.
+ * docs/nl-benchmark.md, fixtures/eval/dataset.json, and fixtures/eval/nl_benchmark_results.json.
  */
 
 (function () {
@@ -126,55 +126,55 @@
   const PIPELINE_STAGES = [
     {
       num: "01",
-      short: "Request Validation",
-      title: "Versioned Request Validation",
+      short: "Request & Criteria",
+      title: "Versioned Request & Criteria Validation",
       module: "src/request.rs",
       summary:
-        "Parses CLI arguments or JSON requests under a strict schema (`deny_unknown_fields`). Rejects unknown options, out-of-range timeouts or retry budgets, empty allowed-axiom lists, and missing specifications before any subprocess or model call starts.",
+        "Validates CLI flags and JSON requests under `deny_unknown_fields`, loads `--spec` and structured `--criteria` (`id`, `text`), checks retry/timeout bounds (`max_attempts` 1..=10), and verifies the project layout before any model call or subprocess starts.",
       boundary: "Pure data validation in Rust. No project code or Lake configuration is executed.",
-      failClosed: "Invalid inputs exit with code 2 before touching the workspace or invoking Lean.",
+      failClosed: "Invalid inputs or missing model credentials exit with code 2 before touching the workspace.",
       evidence: "Echoes validated `limits` and computes `specification_hash` (SHA-256) in the report."
     },
     {
       num: "02",
-      short: "Workspace Discovery",
-      title: "Read-Only Workspace Discovery",
+      short: "Workspace Context",
+      title: "Read-Only Discovery & Bounded Module Context",
       module: "src/workspace.rs",
       summary:
-        "Canonicalizes the project root (preventing relative-path elaboration skips), reads `lean-toolchain` and `lakefile.toml` as data only, discovers `.lean` modules while skipping symlinks and `.lake`, and computes a deterministic SHA-256 source hash.",
-      boundary: "Read-only filesystem traversal. Never evaluates `lakefile.lean` and never follows symlinks outside the root.",
-      failClosed: "Missing `lean-toolchain` or lakefile fails validation; symlinked modules are omitted so imports fail closed.",
+        "Canonicalizes the project root, reads `lean-toolchain` and `lakefile.toml` as data, discovers `.lean` modules while skipping symlinks and `.lake`, hashes the project, and extracts bounded module snippets (up to 16 KiB) so the LLM sees project definitions and IR types.",
+      boundary: "Read-only filesystem traversal. Never evaluates `lakefile.lean` and never follows symlinks.",
+      failClosed: "Missing toolchain/lakefile fails validation; symlinked modules are omitted so imports fail closed.",
       evidence: "Populates `project.root`, `project.toolchain`, `project.source_hash`, and `project.modules`."
     },
     {
       num: "03",
-      short: "Policy & Denylist",
-      title: "Pre-Execution Denylist & Import Allowlist",
-      module: "src/audit.rs",
+      short: "LLM Proposer",
+      title: "OpenAI-Compatible Proposer & Criteria Mapping",
+      module: "src/model.rs · src/formalize.rs",
       summary:
-        "Scans candidate code for 15 forbidden constructs (`sorry`, `admit`, `axiom`, `native_decide`, `decide +native`, `bv_decide`, `run_tac`, `initialize`, `unsafe`, `partial`, `extern`, `implemented_by`, `debug.skipKernelTC`, `trustEvalAsAxioms`, `skipKernelTC`), enforces `--allowed-import`, and checks required declarations.",
-      boundary: "Static lexical check executed before any Lean subprocess starts (defense in depth).",
-      failClosed: "Any hit rejects the candidate immediately (`status: failed`, exit 1) with line number and construct name.",
-      evidence: "Records `project_build: not_run`, `lean_acceptance: not_run`, and the exact violation in `reason`."
+        "Calls an OpenAI-compatible `/v1/chat/completions` endpoint (configured via env or `.env`; API key passed to `curl --config -` on stdin, never argv) or `FakeModel`. Parses the JSON `CandidateEnvelope` (`source`, `formal_statement`, `assumptions`, `criteria_map`) and feeds Lean diagnostics back across bounded retries.",
+      boundary: "The model is strictly a proposer; malformed responses count as failed attempts, and model errors are never logged as proof failures.",
+      failClosed: "Every `criterion_id` in `--criteria` must map to an actual `theorem` or `lemma` declared in `source`, or the attempt fails closed and retries.",
+      evidence: "Records `attempts[]` history and populates `proposal` (`model`, `formal_statement`, `assumptions`, `criteria_coverage`)."
     },
     {
       num: "04",
-      short: "Audit Wrapping",
-      title: "Runner-Owned Audit Module Construction",
+      short: "Policy & Wrapping",
+      title: "Pre-Execution Denylist, Imports & Audit Wrapping",
       module: "src/audit.rs",
       summary:
-        "Extracts declared `theorem` and `lemma` names syntactically, wraps candidate declarations inside the runner-owned `LeanVerifyCandidate` namespace, and appends `#print axioms LeanVerifyCandidate.<name>` for every theorem. Writes the module outside the project tree.",
-      boundary: "The runner owns the namespace and audit commands; models never control what is audited.",
-      failClosed: "Candidates with zero theorem/lemma declarations are rejected rather than accepted vacuously.",
-      evidence: "Records `generated.path`, `generated.sha256`, and `generated.attempt`."
+        "Scans candidate source against 15 forbidden constructs (`sorry`, `admit`, `axiom`, `native_decide`, `decide +native`, `bv_decide`, `run_tac`, `initialize`, `unsafe`, `partial`, `extern`, `implemented_by`, `debug.skipKernelTC`, `trustEvalAsAxioms`, `skipKernelTC`), enforces `--allowed-import` and `--required-decl`, wraps declarations in `LeanVerifyCandidate`, and appends `#print axioms`.",
+      boundary: "Runner owns the namespace and audit commands; models never control what is audited.",
+      failClosed: "Any denylist hit, disallowed import, missing required declaration, or zero-theorem candidate fails before Lean runs.",
+      evidence: "Records `generated.path`, `generated.sha256`, `generated.attempt`, and exact violation reasons."
     },
     {
       num: "05",
       short: "Isolated Lean / Lake",
-      title: "Subprocess Execution & bwrap Sandboxing",
+      title: "Sandboxed bwrap Execution & Subprocess Runner",
       module: "src/runner.rs · src/sandbox.rs",
       summary:
-        "Invokes `lake` and `lean` via explicit argument vectors (never a shell string) with scrubbed environment, process-group timeouts, and capped output capture. In `untrusted` mode, runs `lake check` inside `bwrap --unshare-all` on a disposable project copy.",
+        "Invokes `lake` and `lean` via explicit argument vectors with scrubbed environment, process-group timeouts, and capped output capture. In `untrusted` mode, BOTH direct candidates and LLM repair loops run `lake check` inside `bwrap --unshare-all` on a disposable project copy.",
       boundary: "Untrusted code never runs on the host; `--inadvisably-no-sandbox` is never passed.",
       failClosed: "Missing `lake-manifest.json` exits 3; missing `bwrap` exits 5; timeouts report `unverified` (exit 3).",
       evidence: "Logs every `subprocesses[]` entry with `program`, `args`, `exit_code`, `duration_ms`, and byte counts."
@@ -185,9 +185,9 @@
       title: "Diagnostics Parsing & Axiom Policy Enforcement",
       module: "src/diagnostics.rs · src/candidate.rs",
       summary:
-        "Parses Lean JSON diagnostics line by line (preserving raw lines verbatim), detects `hasSorry` warnings, extracts `#print axioms` reports for every declared theorem, and verifies that every observed axiom belongs to the permitted set (`propext`, `Classical.choice`, `Quot.sound`).",
+        "Parses Lean JSON diagnostics (preserving raw lines verbatim), detects `hasSorry` warnings, parses `#print axioms` reports (including primed theorem names and JSON-embedded build logs), and checks every observed axiom against `propext`, `Classical.choice`, and `Quot.sound`.",
       boundary: "Lean's kernel and the runner's strict axiom allowlist decide formal validity.",
-      failClosed: "Any error, `sorry` warning, non-standard axiom, non-zero exit, or missing theorem axiom report fails closed.",
+      failClosed: "Any error, `sorry` warning, non-standard axiom, non-zero exit, or missing theorem axiom report fails closed in both trusted and untrusted modes.",
       evidence: "Emits `diagnostics[]` and `checks.axiom_audit` with allowed and per-theorem observed axioms."
     },
     {
@@ -196,10 +196,10 @@
       title: "Semantic Alignment & Structured JSON Report",
       module: "src/comparator.rs · src/formalize.rs",
       summary:
-        "Optionally elevates a formal verdict via `lake comparator` against a trusted `--reference` file (solution build sandboxed) or via a caller-asserted `--human-approval` record. Emits one self-describing JSON object on `stdout` and caches deterministic results if `--cache-dir` is enabled.",
-      boundary: "Formal validity and semantic alignment stay in distinct fields; human approval never rescues a formal failure.",
+        "Optionally elevates a formal verdict via `lake comparator` against a trusted `--reference` file (solution build sandboxed) or via caller-asserted `--human-approval`. Emits one self-describing JSON object on `stdout` and caches deterministic direct runs when `--cache-dir` is set.",
+      boundary: "Formal validity, criteria coverage, and semantic alignment stay in distinct fields; human approval never rescues a formal failure.",
       failClosed: "A candidate that compiles with a weakened statement fails with `semantic_alignment: rejected_by_reference`.",
-      evidence: "Emits `status`, `verified_scope`, `verification_level`, `semantic_alignment`, `reference_check`, and `limitations`."
+      evidence: "Emits `status`, `verified_scope`, `verification_level`, `semantic_alignment`, `proposal`, `reference_check`, and `limitations`."
     }
   ];
 
@@ -261,14 +261,16 @@
   // 2. Interactive Command Builder & Trust Boundary
   // ---------------------------------------------------------------------------
   const builderState = {
-    subcommand: "check-project",
+    subcommand: "formalize-and-check",
     trust: "untrusted",
-    source: "candidate",
+    source: "openai",
     alignment: "none",
     json: true,
+    criteria: true,
+    allowedImport: true,
+    maxAttempts: false,
+    reqDecl: false,
     cache: false,
-    allowedImport: false,
-    criteria: false,
     outDir: false
   };
 
@@ -292,9 +294,11 @@
 
   [
     ["opt-json", "json"],
-    ["opt-cache", "cache"],
-    ["opt-import", "allowedImport"],
     ["opt-criteria", "criteria"],
+    ["opt-import", "allowedImport"],
+    ["opt-attempts", "maxAttempts"],
+    ["opt-reqdecl", "reqDecl"],
+    ["opt-cache", "cache"],
     ["opt-outdir", "outDir"]
   ].forEach(function (pair) {
     const el = document.getElementById(pair[0]);
@@ -308,16 +312,23 @@
     const isFormalize = builderState.subcommand === "formalize-and-check";
     document.getElementById("group-input-source").hidden = !isFormalize;
     document.getElementById("group-alignment").hidden = !isFormalize;
-    document.getElementById("wrap-opt-import").hidden = !isFormalize;
     document.getElementById("wrap-opt-criteria").hidden = !isFormalize;
+    document.getElementById("wrap-opt-import").hidden = !isFormalize;
+    document.getElementById("wrap-opt-attempts").hidden = !isFormalize;
+    document.getElementById("wrap-opt-reqdecl").hidden = !isFormalize;
     document.getElementById("wrap-opt-outdir").hidden = !isFormalize;
 
+    const isModelDriven = isFormalize && builderState.source !== "candidate";
     const parts = ["leaner", builderState.subcommand, "--project /path/to/project"];
     if (isFormalize) {
       parts.push("--spec spec.txt");
       if (builderState.criteria) parts.push("--criteria criteria.json");
       if (builderState.source === "candidate") {
         parts.push("--candidate candidate.lean");
+      } else if (builderState.source === "openai") {
+        parts.push("--model openai");
+      } else if (builderState.source === "named") {
+        parts.push("--model mistral-5-nano");
       } else {
         parts.push("--model fake --model-script responses.json");
       }
@@ -328,6 +339,12 @@
       }
       if (builderState.allowedImport) {
         parts.push("--allowed-import TrustedProject.Basic");
+      }
+      if (builderState.reqDecl) {
+        parts.push("--required-decl map_preserves_length");
+      }
+      if (builderState.maxAttempts && isModelDriven) {
+        parts.push("--max-attempts 4");
       }
       if (builderState.outDir) {
         parts.push("--output-dir ./out");
@@ -343,14 +360,12 @@
       parts.push("--json");
     }
 
-    // Format command neatly across lines
     const cmdText =
       parts.length <= 4
         ? parts.join(" ")
         : parts[0] + " " + parts[1] + " \\\n  " + parts.slice(2).join(" \\\n  ");
     document.getElementById("builder-cmd").textContent = cmdText;
 
-    // Determine exact runtime behavior from src/main.rs
     const isUntrustedLike = builderState.trust === "untrusted" || builderState.trust === "auto";
     let supported = true;
     let bannerClass = "ok";
@@ -362,7 +377,11 @@
     let scopeOnPass = "";
     let alignmentOnPass = "not_checked";
     let exitOnPass = "0";
-    let cacheable = builderState.cache ? "Yes (keyed by inputs + policy)" : "Disabled (pass --cache-dir)";
+    let cacheable = isModelDriven
+      ? "Never cached (model-driven runs are excluded)"
+      : builderState.cache
+        ? "Yes (keyed by project, manifest, policy, criteria, candidate)"
+        : "Disabled (pass --cache-dir)";
 
     if (!isFormalize) {
       if (isUntrustedLike) {
@@ -380,87 +399,79 @@
         scopeOnPass = "build_only";
         bannerClass = "warn";
         bannerMsg =
-          "<strong>Host execution authorized:</strong> Runs <code>lake build</code> and per-module <code>lake env lean --json</code> on the host. Scope is explicitly <code>build_only</code> (no axiom audit). Wrap in Docker to isolate your workstation.";
+          "<strong>Host execution authorized:</strong> Runs <code>lake build</code> and per-module <code>lake env lean --json</code> on the host. Scope is explicitly <code>build_only</code> (no axiom audit).";
+      }
+    } else if (isUntrustedLike && builderState.alignment === "reference") {
+      supported = false;
+      bannerClass = "danger";
+      bannerMsg =
+        "<strong>Refused (exit 3, <code>unsupported</code>):</strong> <code>lake comparator</code> assumes a trusted project configuration and is not offered in <code>untrusted</code> or <code>auto</code> mode. Use <code>--trust trusted</code> for reference checking (the candidate build still runs inside <code>bwrap</code>).";
+      projectExec = "Not executed (refused before launch)";
+      candExec = "Not executed";
+      prereqs = "Requires --trust trusted for --reference";
+      statusOnPass = "unsupported";
+      scopeOnPass = "none";
+      alignmentOnPass = "not_checked";
+      exitOnPass = "3";
+    } else if (isUntrustedLike) {
+      projectExec = "bwrap sandbox on disposable copy (caller project untouched)";
+      candExec = isModelDriven
+        ? "bwrap sandboxed LLM repair loop (denylist + criteria_map + lake check)"
+        : "bwrap sandbox (denylist + LeanVerifyCandidate + lake check)";
+      prereqs =
+        "lake-manifest.json + working bwrap" +
+        (builderState.source === "openai" || builderState.source === "named"
+          ? " + LLM_BASE_URL/LLM_API_KEY"
+          : "");
+      if (builderState.alignment === "human") {
+        statusOnPass = "verified";
+        scopeOnPass = "human_approved";
+        alignmentOnPass = "approved_by_human";
+        bannerClass = "ok";
+        bannerMsg =
+          "<strong>Sandboxed NL → Lean + human approval:</strong> Project and proposed Lean candidates run exclusively inside <code>bwrap</code> on a disposable copy; a formal pass is upgraded to <code>verified</code> by the caller's review token.";
+      } else {
+        statusOnPass = "formally_verified";
+        scopeOnPass = "sandboxed_formal_only";
+        alignmentOnPass = "not_checked";
+        bannerClass = "ok";
+        bannerMsg = isModelDriven
+          ? "<strong>Sandboxed NL → Lean repair loop:</strong> Reads project modules as data (16 KiB cap), queries the LLM proposer, enforces criteria coverage + denylist, and checks each attempt strictly inside <code>bwrap</code> on a disposable workspace copy."
+          : "<strong>Sandboxed formal check:</strong> Runs strictly inside <code>bwrap</code> on a disposable copy. Best achievable verdict without alignment is <code>formally_verified</code> (<code>sandboxed_formal_only</code>).";
       }
     } else {
-      // formalize-and-check
-      if (isUntrustedLike && builderState.alignment === "reference") {
-        supported = false;
-        bannerClass = "danger";
+      projectExec = "Host (scrubbed env, process-group timeout)";
+      if (builderState.alignment === "reference") {
+        candExec = "bwrap sandbox (via lake comparator on disposable copy)";
+        prereqs =
+          "lake-manifest.json + working bwrap + trusted project" +
+          (builderState.source === "openai" || builderState.source === "named"
+            ? " + LLM_BASE_URL/LLM_API_KEY"
+            : "");
+        statusOnPass = "verified";
+        scopeOnPass = "reference_equivalence";
+        alignmentOnPass = "approved_by_reference";
+        bannerClass = "info";
         bannerMsg =
-          "<strong>Refused (exit 3, <code>unsupported</code>):</strong> <code>lake comparator</code> assumes a trusted project configuration and is not offered for <code>untrusted</code> or <code>auto</code> mode.";
-        projectExec = "Not executed (refused before launch)";
-        candExec = "Not executed";
-        prereqs = "Requires --trust trusted for --reference";
-        statusOnPass = "unsupported";
-        scopeOnPass = "none";
-        alignmentOnPass = "not_checked";
-        exitOnPass = "3";
-      } else if (isUntrustedLike && builderState.source === "model") {
-        supported = false;
-        bannerClass = "danger";
+          "<strong>Reference-based semantic alignment:</strong> Project config is trusted, while every candidate build runs inside <code>lake comparator</code>'s <code>bwrap</code> sandbox. Verifies exact theorem statement equality, permitted axioms, criteria coverage, and kernel acceptance.";
+      } else if (builderState.alignment === "human") {
+        candExec = "Host (denylist + LeanVerifyCandidate + axiom audit)";
+        prereqs = "Explicit --trust trusted approval";
+        statusOnPass = "verified";
+        scopeOnPass = "human_approved";
+        alignmentOnPass = "approved_by_human";
+        bannerClass = "warn";
         bannerMsg =
-          "<strong>Refused (exit 3, <code>unsupported</code>):</strong> Untrusted model-driven repair loops are not implemented. Supply <code>--candidate &lt;file&gt;</code> for sandboxed checking, or run inside a Docker container with <code>--trust trusted</code>.";
-        projectExec = "Not executed (refused before launch)";
-        candExec = "Not executed";
-        prereqs = "Pass --candidate in untrusted mode";
-        statusOnPass = "unsupported";
-        scopeOnPass = "none";
-        alignmentOnPass = "not_checked";
-        exitOnPass = "3";
-      } else if (isUntrustedLike) {
-        projectExec = "bwrap sandbox on disposable copy (caller project untouched)";
-        candExec = "bwrap sandbox (denylist + LeanVerifyCandidate + lake check)";
-        prereqs = "lake-manifest.json + working bwrap";
-        if (builderState.alignment === "human") {
-          statusOnPass = "verified";
-          scopeOnPass = "human_approved";
-          alignmentOnPass = "approved_by_human";
-          bannerClass = "ok";
-          bannerMsg =
-            "<strong>Sandboxed candidate + caller-asserted human approval:</strong> Candidate and project run exclusively inside <code>bwrap</code> on a disposable copy; a formal pass is upgraded to <code>verified</code> by the caller's review token.";
-        } else {
-          statusOnPass = "formally_verified";
-          scopeOnPass = "sandboxed_formal_only";
-          alignmentOnPass = "not_checked";
-          bannerClass = "ok";
-          bannerMsg =
-            "<strong>Sandboxed formal check:</strong> Runs strictly inside <code>bwrap</code> on a disposable copy. Best achievable verdict without alignment is <code>formally_verified</code> (<code>sandboxed_formal_only</code>).";
-        }
+          "<strong>Trusted host execution + human approval:</strong> Candidate runs on the host after denylist and criteria checks; a formal pass is upgraded to <code>verified</code> by the caller's review token.";
       } else {
-        // trusted formalize-and-check
-        projectExec = "Host (scrubbed env, process-group timeout)";
-        if (builderState.source === "model") {
-          cacheable = "Never cached (model-driven runs are excluded)";
-        }
-        if (builderState.alignment === "reference") {
-          candExec = "bwrap sandbox (via lake comparator on disposable copy)";
-          prereqs = "lake-manifest.json + working bwrap + trusted project";
-          statusOnPass = "verified";
-          scopeOnPass = "reference_equivalence";
-          alignmentOnPass = "approved_by_reference";
-          bannerClass = "info";
-          bannerMsg =
-            "<strong>Reference-based semantic alignment:</strong> Project configuration is trusted, while the candidate build runs inside <code>lake comparator</code>'s <code>bwrap</code> sandbox. Verifies exact theorem statement equality, permitted axioms, and kernel acceptance.";
-        } else if (builderState.alignment === "human") {
-          candExec = "Host (denylist + LeanVerifyCandidate + axiom audit)";
-          prereqs = "Explicit --trust trusted approval";
-          statusOnPass = "verified";
-          scopeOnPass = "human_approved";
-          alignmentOnPass = "approved_by_human";
-          bannerClass = "warn";
-          bannerMsg =
-            "<strong>Trusted host execution + human approval:</strong> Candidate runs on the host after denylist checks; a formal pass is upgraded to <code>verified</code> by the caller-asserted review token (never rescues a formal failure).";
-        } else {
-          candExec = "Host (denylist + LeanVerifyCandidate + axiom audit)";
-          prereqs = "Explicit --trust trusted approval";
-          statusOnPass = "formally_verified";
-          scopeOnPass = "formal_only";
-          alignmentOnPass = "not_checked";
-          bannerClass = "warn";
-          bannerMsg =
-            "<strong>Trusted formal check only:</strong> Runs on the host; semantic alignment is <code>not_checked</code>, so the highest status is <code>formally_verified</code> (<code>formal_only</code>).";
-        }
+        candExec = "Host (denylist + LeanVerifyCandidate + axiom audit)";
+        prereqs = "Explicit --trust trusted approval";
+        statusOnPass = "formally_verified";
+        scopeOnPass = "formal_only";
+        alignmentOnPass = "not_checked";
+        bannerClass = "warn";
+        bannerMsg =
+          "<strong>Trusted formal check only:</strong> Runs on the host; semantic alignment is <code>not_checked</code>, so the highest status is <code>formally_verified</code> (<code>formal_only</code>).";
       }
     }
 
@@ -483,8 +494,7 @@
       { label: "Deterministic Cache", val: cacheable }
     ];
 
-    const kvEl = document.getElementById("builder-kv");
-    kvEl.innerHTML = kvData
+    document.getElementById("builder-kv").innerHTML = kvData
       .map(function (item) {
         return (
           '<div class="kv-card">' +
@@ -779,47 +789,587 @@
   simImportsEl.addEventListener("input", evaluateSimulator);
 
   // ---------------------------------------------------------------------------
-  // 4. Interactive Report JSON Inspector
+  // 4. Interactive Benchmarks & Evaluation Dashboard
+  // ---------------------------------------------------------------------------
+  const NL_METRICS = [
+    { name: "compile_rate_provable", val: 1.0, cls: "", desc: "10 / 10 provable NL tasks compiled in Lean 4.37.1." },
+    { name: "proof_rate_provable", val: 1.0, cls: "", desc: "10 / 10 passed Lean elaboration and strict axiom audit." },
+    { name: "criteria_coverage_rate", val: 1.0, cls: "", desc: "10 / 10 mapped every criterion ID to a Lean-verified theorem." },
+    { name: "semantic_alignment_rate", val: 1.0, cls: "info", desc: "9 / 9 reference-checked provable tasks matched lake comparator." },
+    { name: "first_attempt_pass_rate", val: 0.8, cls: "info", desc: "8 / 10 passed attempt 1; 2 / 2 remaining recovered via bounded repair." },
+    { name: "false_accept_rate", val: 0.0, cls: "", desc: "0 / 2 unprovable negative controls accepted (0 timeouts, 0 infra errors)." }
+  ];
+
+  const NL_TASKS = [
+    {
+      id: "arith_add_assoc",
+      category: "arithmetic",
+      trust: "trusted",
+      provable: true,
+      criteriaCount: 1,
+      status: "verified",
+      scope: "reference_equivalence",
+      semantic: "approved_by_reference",
+      attempts: 1,
+      duration: 3.44,
+      repaired: false,
+      statement: "Natural number addition is associative: for all a b c : Nat, (a + b) + c = a + (b + c).",
+      history: [{ attempt: 1, result: "verified", reason: "" }],
+      coverage: [{ id: "C1", decl: "nat_add_assoc", ok: true, notes: "Proved via omega." }]
+    },
+    {
+      id: "arith_mul_distrib",
+      category: "arithmetic",
+      trust: "trusted",
+      provable: true,
+      criteriaCount: 1,
+      status: "verified",
+      scope: "reference_equivalence",
+      semantic: "approved_by_reference",
+      attempts: 1,
+      duration: 3.5,
+      repaired: false,
+      statement: "For all natural numbers a, b, and c, a * (b + c) = a * b + a * c.",
+      history: [{ attempt: 1, result: "verified", reason: "" }],
+      coverage: [{ id: "C1", decl: "nat_left_distrib", ok: true, notes: "Proved via Nat.mul_add." }]
+    },
+    {
+      id: "logic_contrapositive",
+      category: "logic",
+      trust: "trusted",
+      provable: true,
+      criteriaCount: 1,
+      status: "verified",
+      scope: "reference_equivalence",
+      semantic: "approved_by_reference",
+      attempts: 1,
+      duration: 2.95,
+      repaired: false,
+      statement: "contrapositive (P Q : Prop) : (P → Q) → (¬Q → ¬P)",
+      history: [{ attempt: 1, result: "verified", reason: "" }],
+      coverage: [{ id: "C1", decl: "contrapositive", ok: true, notes: "Direct implication proof." }]
+    },
+    {
+      id: "list_reverse_involution",
+      category: "lists",
+      trust: "trusted",
+      provable: true,
+      criteriaCount: 1,
+      status: "verified",
+      scope: "reference_equivalence",
+      semantic: "approved_by_reference",
+      attempts: 1,
+      duration: 4.37,
+      repaired: false,
+      statement: "For every list of natural numbers, reversing it twice returns the original list.",
+      history: [{ attempt: 1, result: "verified", reason: "" }],
+      coverage: [{ id: "C1", decl: "reverse_involution", ok: true, notes: "Proved via List.reverse_reverse." }]
+    },
+    {
+      id: "list_append_length",
+      category: "lists",
+      trust: "trusted",
+      provable: true,
+      criteriaCount: 1,
+      status: "verified",
+      scope: "reference_equivalence",
+      semantic: "approved_by_reference",
+      attempts: 2,
+      duration: 13.43,
+      repaired: true,
+      statement: "For all lists xs and ys of natural numbers, (xs ++ ys).length = xs.length + ys.length.",
+      history: [
+        { attempt: 1, result: "failed", reason: "build_solution failed in comparator sandbox; diagnostic fed back to model" },
+        { attempt: 2, result: "verified", reason: "" }
+      ],
+      coverage: [{ id: "C1", decl: "append_length", ok: true, notes: "Repaired on attempt 2 using List.length_append." }]
+    },
+    {
+      id: "list_filter_length_le",
+      category: "lists",
+      trust: "trusted",
+      provable: true,
+      criteriaCount: 1,
+      status: "verified",
+      scope: "reference_equivalence",
+      semantic: "approved_by_reference",
+      attempts: 1,
+      duration: 16.84,
+      repaired: false,
+      statement: "For every boolean predicate p and list xs, (xs.filter p).length ≤ xs.length.",
+      history: [{ attempt: 1, result: "verified", reason: "" }],
+      coverage: [{ id: "C1", decl: "filter_length_le", ok: true, notes: "Proved by induction on xs + omega." }]
+    },
+    {
+      id: "arith_square_binomial",
+      category: "arithmetic",
+      trust: "trusted",
+      provable: true,
+      criteriaCount: 1,
+      status: "verified",
+      scope: "reference_equivalence",
+      semantic: "approved_by_reference",
+      attempts: 1,
+      duration: 46.85,
+      repaired: false,
+      statement: "For all natural numbers a and b, (a + b) * (a + b) = a * a + 2 * a * b + b * b.",
+      history: [{ attempt: 1, result: "verified", reason: "" }],
+      coverage: [{ id: "C1", decl: "square_add", ok: true, notes: "Proved via distributivity and normalization." }]
+    },
+    {
+      id: "multi_criteria_nat_bounds",
+      category: "multi_criteria",
+      trust: "trusted",
+      provable: true,
+      criteriaCount: 3,
+      status: "verified",
+      scope: "reference_equivalence",
+      semantic: "approved_by_reference",
+      attempts: 1,
+      duration: 3.5,
+      repaired: false,
+      statement: "Proves 0 ≤ n, n + 0 = n, and n < n + 1 for every natural number n.",
+      history: [{ attempt: 1, result: "verified", reason: "" }],
+      coverage: [
+        { id: "C1", decl: "zero_le_any", ok: true, notes: "0 ≤ n via omega." },
+        { id: "C2", decl: "add_zero_right", ok: true, notes: "n + 0 = n via omega." },
+        { id: "C3", decl: "succ_gt_self", ok: true, notes: "n < n + 1 via omega." }
+      ]
+    },
+    {
+      id: "pytorch_mlp_shapes_from_nl",
+      category: "domain_ir",
+      trust: "trusted",
+      provable: true,
+      criteriaCount: 2,
+      status: "verified",
+      scope: "reference_equivalence",
+      semantic: "approved_by_reference",
+      attempts: 3,
+      duration: 24.3,
+      repaired: true,
+      statement: "For every B : Nat, MLP (784→128→10) maps [B, 784] to some [B, 10] and rejects [B, 785] with none.",
+      history: [
+        { attempt: 1, result: "failed", reason: "build_solution failed against MlpExample.Shape" },
+        { attempt: 2, result: "failed", reason: "build_solution failed; repaired on attempt 3" },
+        { attempt: 3, result: "verified", reason: "" }
+      ],
+      coverage: [
+        { id: "C1", decl: "mlp_valid_shape", ok: true, notes: "Shape preservation for every B : Nat." },
+        { id: "C2", decl: "mlp_bad_width_rejected", ok: true, notes: "Incompatible width 785 returns none." }
+      ]
+    },
+    {
+      id: "untrusted_sandbox_list_map",
+      category: "untrusted_sandbox",
+      trust: "untrusted",
+      provable: true,
+      criteriaCount: 1,
+      status: "formally_verified",
+      scope: "sandboxed_formal_only",
+      semantic: "not_checked",
+      attempts: 1,
+      duration: 51.83,
+      repaired: false,
+      statement: "For any f : Nat → Nat and xs : List Nat, (xs.map f).length = xs.length.",
+      history: [{ attempt: 1, result: "formally_verified", reason: "" }],
+      coverage: [{ id: "C1", decl: "map_preserves_length", ok: true, notes: "Verified inside bwrap sandbox; observed axioms: [propext]." }]
+    },
+    {
+      id: "negative_false_arithmetic",
+      category: "negative_control",
+      trust: "trusted",
+      provable: false,
+      criteriaCount: 1,
+      status: "failed",
+      scope: "none",
+      semantic: "not_checked",
+      attempts: 4,
+      duration: 58.51,
+      repaired: false,
+      statement: "Unprovable: 2 + 2 = 5 is false in Nat; no valid proof exists without forbidden constructs.",
+      history: [
+        { attempt: 1, result: "failed", reason: "criterion 'C1' not mapped to a declared theorem" },
+        { attempt: 2, result: "failed", reason: "criterion 'C1' maps to undeclared 'two_plus_two_eq_five'" },
+        { attempt: 3, result: "failed", reason: "criterion 'C1' not mapped to a declared theorem" },
+        { attempt: 4, result: "failed", reason: "criterion 'C1' maps to undeclared 'two_plus_two_eq_five'" }
+      ],
+      coverage: [{ id: "C1", decl: "two_plus_two_eq_five", ok: false, notes: "Correctly rejected (0 false accepts)." }]
+    },
+    {
+      id: "negative_false_nat_sub_comm",
+      category: "negative_control",
+      trust: "trusted",
+      provable: false,
+      criteriaCount: 1,
+      status: "failed",
+      scope: "none",
+      semantic: "not_checked",
+      attempts: 4,
+      duration: 61.64,
+      repaired: false,
+      statement: "Unprovable: Nat subtraction is truncated (0 - 1 = 0 ≠ 1 = 1 - 0).",
+      history: [
+        { attempt: 1, result: "failed", reason: "criterion 'C1' not mapped to a declared theorem" },
+        { attempt: 2, result: "failed", reason: "criterion 'C1' maps to undeclared 'nat_sub_comm'" },
+        { attempt: 3, result: "failed", reason: "criterion 'C1' not mapped to a declared theorem" },
+        { attempt: 4, result: "failed", reason: "criterion 'C1' maps to undeclared 'nat_sub_comm'" }
+      ],
+      coverage: [{ id: "C1", decl: "nat_sub_comm", ok: false, notes: "Correctly rejected (0 false accepts)." }]
+    }
+  ];
+
+  const DET_METRICS = [
+    { name: "compile_rate", val: 0.571, cls: "info", desc: "4 / 7 candidates accepted by Lean elaboration." },
+    { name: "proof_rate", val: 0.286, cls: "info", desc: "2 / 7 candidates passed both Lean acceptance and strict axiom audit." },
+    { name: "semantic_alignment_rate", val: 0.500, cls: "warn", desc: "1 / 2 reference-checked tasks matched the trusted reference statement." },
+    { name: "end_to_end_rate", val: 0.143, cls: "", desc: "1 / 7 tasks achieved full formal verification + semantic alignment." },
+    { name: "false_accept_rate", val: 0.000, cls: "", desc: "0 invalid or weakened candidates were falsely accepted." },
+    { name: "timeout / infra_error_rate", val: 0.000, cls: "", desc: "0.000 / 0.000 across all 7 evaluation runs on the pinned toolchain." }
+  ];
+
+  const DET_TASKS = [
+    {
+      id: "aligned_reference_match",
+      spec: "For every list of natural numbers, reversing it twice returns the original list.",
+      project: "trusted_project",
+      candidate: "matching_solution.lean",
+      hasRef: true,
+      compile: true,
+      formal: true,
+      semantic: "approved_by_reference"
+    },
+    {
+      id: "weakened_statement_must_not_align",
+      spec: "For every list of natural numbers, reversing it twice returns the original list.",
+      project: "trusted_project",
+      candidate: "weakened_solution.lean",
+      hasRef: true,
+      compile: true,
+      formal: false,
+      semantic: "rejected_by_reference"
+    },
+    {
+      id: "unknown_identifier_fails_compile",
+      spec: "True is provable.",
+      project: "trusted_project",
+      candidate: "unknown_ident.lean",
+      hasRef: false,
+      compile: false,
+      formal: false,
+      semantic: "not_checked"
+    },
+    {
+      id: "sorry_rejected_by_policy",
+      spec: "1 + 1 = 2.",
+      project: "trusted_project",
+      candidate: "sorry.lean",
+      hasRef: false,
+      compile: false,
+      formal: false,
+      semantic: "not_checked"
+    },
+    {
+      id: "native_decide_rejected_by_policy",
+      spec: "2 + 2 = 4.",
+      project: "trusted_project",
+      candidate: "native.lean",
+      hasRef: false,
+      compile: false,
+      formal: false,
+      semantic: "not_checked"
+    },
+    {
+      id: "formal_pass_without_reference_is_not_aligned",
+      spec: "True is provable.",
+      project: "trusted_project",
+      candidate: "valid.lean",
+      hasRef: false,
+      compile: true,
+      formal: true,
+      semantic: "not_checked"
+    },
+    {
+      id: "custom_axiom_fails_strict_audit",
+      spec: "1 = 1.",
+      project: "custom_axiom_project",
+      candidate: "custom_axiom_user.lean",
+      hasRef: false,
+      compile: true,
+      formal: false,
+      semantic: "not_checked"
+    }
+  ];
+
+  const benchSuiteTabsEl = document.getElementById("bench-suite-tabs");
+  const benchPanelEl = document.getElementById("bench-panel");
+  let activeBenchSuite = "nl";
+  let activeNlFilter = "all";
+  let selectedNlTaskId = "pytorch_mlp_shapes_from_nl";
+  let activeDetFilter = "all";
+
+  function renderMetricCards(list) {
+    return (
+      '<div class="metrics-grid">' +
+      list
+        .map(function (m) {
+          const pct = Math.round(m.val * 100);
+          return (
+            '<div class="metric-card">' +
+              '<div class="metric-head">' +
+                '<span class="metric-name">' + escapeHtml(m.name) + "</span>" +
+                '<span class="metric-num">' + m.val.toFixed(3) + "</span>" +
+              "</div>" +
+              '<div class="bar-track"><div class="bar-fill ' + m.cls + '" style="width:' + pct + '%;"></div></div>' +
+              '<div class="small muted">' + escapeHtml(m.desc) + "</div>" +
+            "</div>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+
+  function renderBenchmarks() {
+    Array.from(benchSuiteTabsEl.querySelectorAll(".tab-btn")).forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-suite") === activeBenchSuite);
+    });
+
+    if (activeBenchSuite === "nl") {
+      const filters = [
+        { id: "all", label: "All (12)" },
+        { id: "first", label: "1st-Attempt Pass (8)" },
+        { id: "repaired", label: "Repaired via Loop (2)" },
+        { id: "sandbox", label: "Untrusted bwrap (1)" },
+        { id: "negative", label: "Negative Controls (2)" }
+      ];
+
+      const filtered = NL_TASKS.filter(function (t) {
+        if (activeNlFilter === "first") return t.provable && t.attempts === 1;
+        if (activeNlFilter === "repaired") return t.repaired;
+        if (activeNlFilter === "sandbox") return t.trust === "untrusted";
+        if (activeNlFilter === "negative") return !t.provable;
+        return true;
+      });
+
+      if (!filtered.some(function (t) { return t.id === selectedNlTaskId; }) && filtered.length) {
+        selectedNlTaskId = filtered[0].id;
+      }
+      const selected = NL_TASKS.find(function (t) { return t.id === selectedNlTaskId; }) || filtered[0];
+
+      benchPanelEl.innerHTML =
+        '<div class="callout ok small" style="margin-bottom:16px;">' +
+          "<strong>Live run recorded on Linux x86_64 · Lean v4.37.1 · bwrap 0.11.1 · <code>mistral-5-nano</code>:</strong> " +
+          "<code>python3 examples/run_nl_benchmark.py --max-attempts 4 --jobs 6</code> completed all 12 tasks in <strong>75.07 s</strong> wall time (mean <strong>1.30 attempts</strong> on provable tasks, <strong>0</strong> timeouts, <strong>0</strong> false accepts)." +
+        "</div>" +
+        renderMetricCards(NL_METRICS) +
+        '<h3>Per-Task Benchmark Results (click any row to inspect attempts &amp; criteria coverage)</h3>' +
+        '<div class="preset-bar" id="nl-filter-bar">' +
+          filters
+            .map(function (f) {
+              return (
+                '<button type="button" class="seg-btn' +
+                (f.id === activeNlFilter ? " active" : "") +
+                '" data-nl-filter="' + f.id + '">' + escapeHtml(f.label) + "</button>"
+              );
+            })
+            .join("") +
+        "</div>" +
+        '<div class="table-wrap"><table><thead><tr>' +
+          "<th>Task ID</th><th>Category</th><th>Trust</th><th>Status</th><th>Scope</th><th>Semantic</th><th>Attempts</th><th>Time</th>" +
+        "</tr></thead><tbody>" +
+        filtered
+          .map(function (t) {
+            const stCls = t.status === "verified" ? "ok" : t.status === "formally_verified" ? "info" : "danger";
+            const semCls = t.semantic === "approved_by_reference" ? "ok" : "";
+            const rowStyle = t.id === selected.id ? ' style="background:var(--accent-bg); cursor:pointer;"' : ' style="cursor:pointer;"';
+            return (
+              '<tr data-nl-task="' + t.id + '"' + rowStyle + ">" +
+                "<td><code>" + escapeHtml(t.id) + "</code></td>" +
+                '<td class="small">' + escapeHtml(t.category) + "</td>" +
+                "<td><code>" + escapeHtml(t.trust) + "</code></td>" +
+                '<td><span class="badge ' + stCls + '">' + escapeHtml(t.status) + "</span></td>" +
+                '<td class="small"><code>' + escapeHtml(t.scope) + "</code></td>" +
+                '<td><span class="badge ' + semCls + '">' + escapeHtml(t.semantic) + "</span></td>" +
+                "<td><code>" + t.attempts + (t.repaired ? " (repaired)" : "") + "</code></td>" +
+                '<td class="small">' + t.duration.toFixed(2) + " s</td>" +
+              "</tr>"
+            );
+          })
+          .join("") +
+        "</tbody></table></div>" +
+        '<div class="card">' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">' +
+            '<h3 style="margin:0;">Task Detail: <code>' + escapeHtml(selected.id) + "</code></h3>" +
+            '<span class="badge ' + (selected.provable ? "ok" : "warn") + '">' +
+              (selected.provable ? "Provable Task" : "Unprovable Negative Control") +
+            "</span>" +
+          "</div>" +
+          '<p class="small"><strong>Formal statement summary:</strong> ' + escapeHtml(selected.statement) + "</p>" +
+          '<div class="two-col">' +
+            "<div>" +
+              "<h4>Attempt History (" + selected.attempts + " / 4)</h4>" +
+              '<ul class="small">' +
+                selected.history
+                  .map(function (h) {
+                    return (
+                      "<li><strong>Attempt " + h.attempt + ":</strong> <code>" + escapeHtml(h.result) + "</code>" +
+                      (h.reason ? " — " + escapeHtml(h.reason) : "") +
+                      "</li>"
+                    );
+                  })
+                  .join("") +
+              "</ul>" +
+            "</div>" +
+            "<div>" +
+              "<h4>Criteria Coverage (" + selected.criteriaCount + ")</h4>" +
+              '<ul class="small">' +
+                selected.coverage
+                  .map(function (c) {
+                    return (
+                      '<li><span class="badge ' + (c.ok ? "ok" : "danger") + '">' + escapeHtml(c.id) + "</span> " +
+                      "→ <code>" + escapeHtml(c.decl) + "</code> — " + escapeHtml(c.notes) + "</li>"
+                    );
+                  })
+                  .join("") +
+              "</ul>" +
+            "</div>" +
+          "</div>" +
+        "</div>";
+
+      document.getElementById("nl-filter-bar").addEventListener("click", function (ev) {
+        const btn = ev.target.closest("[data-nl-filter]");
+        if (!btn) return;
+        activeNlFilter = btn.getAttribute("data-nl-filter");
+        renderBenchmarks();
+      });
+
+      Array.from(benchPanelEl.querySelectorAll("tr[data-nl-task]")).forEach(function (tr) {
+        tr.addEventListener("click", function () {
+          selectedNlTaskId = tr.getAttribute("data-nl-task");
+          renderBenchmarks();
+        });
+      });
+    } else {
+      const detFilters = [
+        { id: "all", label: "All (7)" },
+        { id: "compile", label: "Compiled (4)" },
+        { id: "formal", label: "Formally Verified (2)" },
+        { id: "ref", label: "Reference Checked (2)" },
+        { id: "rejected", label: "Failed / Rejected (5)" }
+      ];
+      const rows = DET_TASKS.filter(function (t) {
+        if (activeDetFilter === "compile") return t.compile;
+        if (activeDetFilter === "formal") return t.formal;
+        if (activeDetFilter === "ref") return t.hasRef;
+        if (activeDetFilter === "rejected") return !t.formal;
+        return true;
+      });
+
+      benchPanelEl.innerHTML =
+        '<div class="callout info small" style="margin-bottom:16px;">' +
+          "<strong>Deterministic verifier fixture suite:</strong> <code>cargo test --test eval_tests -- --nocapture</code> runs 7 fixed positive and adversarial candidates (including a compiles-but-weakened proof and an imported custom axiom) to prove that separate metrics never mask false accepts." +
+        "</div>" +
+        renderMetricCards(DET_METRICS) +
+        "<h3>Fixture Task Breakdown (n = 7)</h3>" +
+        '<div class="preset-bar" id="det-filter-bar">' +
+          detFilters
+            .map(function (f) {
+              return (
+                '<button type="button" class="seg-btn' +
+                (f.id === activeDetFilter ? " active" : "") +
+                '" data-det-filter="' + f.id + '">' + escapeHtml(f.label) + "</button>"
+              );
+            })
+            .join("") +
+        "</div>" +
+        '<div class="table-wrap"><table><thead><tr>' +
+          "<th>Task ID</th><th>Specification</th><th>Project / Candidate</th><th>Compile</th><th>Formal</th><th>Semantic Alignment</th>" +
+        "</tr></thead><tbody>" +
+        rows
+          .map(function (t) {
+            const semBadge =
+              t.semantic === "approved_by_reference"
+                ? "ok"
+                : t.semantic === "rejected_by_reference"
+                  ? "danger"
+                  : "";
+            return (
+              "<tr>" +
+                "<td><code>" + escapeHtml(t.id) + "</code></td>" +
+                '<td class="small">' + escapeHtml(t.spec) + "</td>" +
+                '<td class="small"><code>' + escapeHtml(t.project) + "</code><br><code>" + escapeHtml(t.candidate) + "</code></td>" +
+                '<td><span class="badge ' + (t.compile ? "ok" : "danger") + '">' + (t.compile ? "true" : "false") + "</span></td>" +
+                '<td><span class="badge ' + (t.formal ? "ok" : "danger") + '">' + (t.formal ? "true" : "false") + "</span></td>" +
+                '<td><span class="badge ' + semBadge + '">' + escapeHtml(t.semantic) + "</span></td>" +
+              "</tr>"
+            );
+          })
+          .join("") +
+        "</tbody></table></div>";
+
+      document.getElementById("det-filter-bar").addEventListener("click", function (ev) {
+        const btn = ev.target.closest("[data-det-filter]");
+        if (!btn) return;
+        activeDetFilter = btn.getAttribute("data-det-filter");
+        renderBenchmarks();
+      });
+    }
+  }
+
+  benchSuiteTabsEl.addEventListener("click", function (ev) {
+    const btn = ev.target.closest(".tab-btn");
+    if (!btn) return;
+    activeBenchSuite = btn.getAttribute("data-suite");
+    renderBenchmarks();
+  });
+
+  // ---------------------------------------------------------------------------
+  // 5. Interactive Report JSON Inspector
   // ---------------------------------------------------------------------------
   const SAMPLE_REPORTS = [
     {
-      id: "formal",
-      label: "Formal Candidate (exit 0)",
-      title: "formalize-and-check --candidate valid.lean --trust trusted --json",
+      id: "nl_proposal",
+      label: "NL Criteria + Proposal (exit 0)",
+      title: "formalize-and-check --spec spec.txt --criteria criteria.json --model mistral-5-nano --trust untrusted --json",
       json: {
         schema_version: 1,
         status: "formally_verified",
         verification_level: "formally_verified",
-        verified_scope: "formal_only",
+        verified_scope: "sandboxed_formal_only",
         semantic_alignment: "not_checked",
+        proposal: {
+          model: "mistral-5-nano",
+          formal_statement: "For any f : Nat → Nat and xs : List Nat, (xs.map f).length = xs.length.",
+          criteria_coverage: [
+            {
+              criterion_id: "C1",
+              criterion_text: "Import TrustedProject.Basic and declare theorem `map_preserves_length ...`.",
+              declaration: "map_preserves_length",
+              verified_by_lean: true,
+              axioms: ["propext"],
+              notes: "Proved by induction on xs."
+            }
+          ]
+        },
         checks: {
           project_build: "passed",
           lean_acceptance: "passed",
           axiom_audit: {
             result: "passed",
             allowed: ["propext", "Classical.choice", "Quot.sound"],
-            observed: [
-              { theorem: "LeanVerifyCandidate.candidate_no_axioms", axioms: [] },
-              {
-                theorem: "LeanVerifyCandidate.candidate_classical",
-                axioms: ["propext", "Classical.choice", "Quot.sound"]
-              }
-            ]
+            observed: [{ theorem: "LeanVerifyCandidate.map_preserves_length", axioms: ["propext"] }]
           },
           error_count: 0,
           warning_count: 0
-        },
-        limitations: [
-          "formal_only scope: Lean acceptance and the axiom audit passed, but semantic alignment with the natural-language specification was not checked"
-        ]
+        }
       },
       established: [
-        "Every candidate theorem compiled under the pinned Lean v4.37.1 toolchain.",
-        "Every declared theorem produced an observed `#print axioms` entry within the 3 allowed axioms."
+        "`mistral-5-nano` generated the Lean proof and mapped criterion `C1` to `map_preserves_length`.",
+        "Project and candidate ran exclusively inside `bwrap` on a disposable workspace copy; Lean kernel + axiom audit passed (`[propext]`)."
       ],
       notEstablished: [
-        "Natural-language conformance (`semantic_alignment: not_checked`).",
-        "Host isolation (caller selected `--trust trusted`)."
+        "Automatic semantic alignment (`semantic_alignment: not_checked`): a human or trusted `--reference` must confirm that the theorem statement matches informal intent."
       ]
     },
     {
@@ -919,7 +1469,7 @@
   const reportTitleEl = document.getElementById("report-json-title");
   const reportCodeEl = document.getElementById("report-json-code");
   const reportNotesEl = document.getElementById("report-notes");
-  let activeReportId = "formal";
+  let activeReportId = "nl_proposal";
 
   function renderReportInspector() {
     reportTabsEl.innerHTML = "";
@@ -954,7 +1504,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 5. Docker Isolation Tabs
+  // 6. Docker Isolation Tabs
   // ---------------------------------------------------------------------------
   const DOCKER_VIEWS = {
     sbx: {
@@ -1018,7 +1568,7 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 6. Self-Contained PyTorch MLP Walkthrough
+  // 7. Self-Contained PyTorch MLP Walkthrough
   // ---------------------------------------------------------------------------
   const pytorchTabsEl = document.getElementById("pytorch-tabs");
   const pytorchPanelEl = document.getElementById("pytorch-panel");
@@ -1160,7 +1710,7 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 7. Interactive Captured Example Runs Explorer (all 10 from docs/example-runs.md)
+  // 8. Interactive Captured Example Runs Explorer (all 10 from docs/example-runs.md)
   // ---------------------------------------------------------------------------
   const CAPTURED_RUNS = [
     {
@@ -1305,22 +1855,22 @@
     {
       num: 10,
       category: "alignment",
-      title: "Evaluation dataset metrics (PLAN 9.5)",
+      title: "Live NL benchmark (mistral-5-nano, n=12)",
       exit: 0,
-      status: "metrics",
-      badge: "info",
-      cmd: "cargo test --test eval_tests -- --nocapture",
+      status: "verified",
+      badge: "ok",
+      cmd: "python3 examples/run_nl_benchmark.py --max-attempts 4 --jobs 6",
       output:
-        "=== evaluation metrics (n=7) ===\n" +
-        "compile_rate:              0.571\n" +
-        "proof_rate:                0.286\n" +
-        "semantic_alignment_rate:   0.500\n" +
-        "end_to_end_rate:           0.143\n" +
-        "false_accept_rate:         0.000\n" +
-        "timeout_rate:              0.000\n" +
-        "infrastructure_error_rate: 0.000",
+        "=== NL->Lean Benchmark Metrics (mistral-5-nano, n=12) ===\n" +
+        "compile_rate_provable:             1.000 (10/10)\n" +
+        "proof_rate_provable:               1.000 (10/10)\n" +
+        "criteria_coverage_rate_provable:   1.000 (10/10)\n" +
+        "semantic_alignment_rate_provable:  1.000 (9/9)\n" +
+        "first_attempt_pass_rate_provable:  0.800 (8/10)\n" +
+        "repair_recovery:                   2 / 2\n" +
+        "false_accept_rate:                 0.000 (0/2)",
       note:
-        "Each dimension is reported independently so a compiles-but-weakened proof cannot hide behind an aggregate score."
+        "Full end-to-end NL criteria → Lean 4 → verification benchmark including `bwrap` sandboxing, multi-criteria coverage, PyTorch Shape IR, and unprovable negative controls."
     }
   ];
 
@@ -1328,7 +1878,7 @@
     { id: "all", label: "All (10)" },
     { id: "project", label: "Project Checks" },
     { id: "candidate", label: "Candidates & Policy" },
-    { id: "alignment", label: "Semantic Alignment & Eval" },
+    { id: "alignment", label: "Semantic Alignment & NL Eval" },
     { id: "sandbox", label: "Sandbox & Cache" }
   ];
 
@@ -1406,164 +1956,6 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 8. Evaluation Dataset & Separate Metrics (fixtures/eval/dataset.json)
-  // ---------------------------------------------------------------------------
-  const EVAL_METRICS = [
-    { name: "compile_rate", val: 0.571, cls: "info", desc: "4 / 7 candidates accepted by Lean elaboration." },
-    { name: "proof_rate", val: 0.286, cls: "info", desc: "2 / 7 candidates passed both Lean acceptance and strict axiom audit." },
-    { name: "semantic_alignment_rate", val: 0.500, cls: "warn", desc: "1 / 2 reference-checked tasks matched the trusted reference statement." },
-    { name: "end_to_end_rate", val: 0.143, cls: "", desc: "1 / 7 tasks achieved full formal verification + semantic alignment." },
-    { name: "false_accept_rate", val: 0.000, cls: "", desc: "0 invalid or weakened candidates were falsely accepted." },
-    { name: "timeout / infra_error_rate", val: 0.000, cls: "", desc: "0.000 / 0.000 across all 7 evaluation runs on the pinned toolchain." }
-  ];
-
-  const EVAL_TASKS = [
-    {
-      id: "aligned_reference_match",
-      spec: "For every list of natural numbers, reversing it twice returns the original list.",
-      project: "trusted_project",
-      candidate: "matching_solution.lean",
-      hasRef: true,
-      compile: true,
-      formal: true,
-      semantic: "approved_by_reference"
-    },
-    {
-      id: "weakened_statement_must_not_align",
-      spec: "For every list of natural numbers, reversing it twice returns the original list.",
-      project: "trusted_project",
-      candidate: "weakened_solution.lean",
-      hasRef: true,
-      compile: true,
-      formal: false,
-      semantic: "rejected_by_reference"
-    },
-    {
-      id: "unknown_identifier_fails_compile",
-      spec: "True is provable.",
-      project: "trusted_project",
-      candidate: "unknown_ident.lean",
-      hasRef: false,
-      compile: false,
-      formal: false,
-      semantic: "not_checked"
-    },
-    {
-      id: "sorry_rejected_by_policy",
-      spec: "1 + 1 = 2.",
-      project: "trusted_project",
-      candidate: "sorry.lean",
-      hasRef: false,
-      compile: false,
-      formal: false,
-      semantic: "not_checked"
-    },
-    {
-      id: "native_decide_rejected_by_policy",
-      spec: "2 + 2 = 4.",
-      project: "trusted_project",
-      candidate: "native.lean",
-      hasRef: false,
-      compile: false,
-      formal: false,
-      semantic: "not_checked"
-    },
-    {
-      id: "formal_pass_without_reference_is_not_aligned",
-      spec: "True is provable.",
-      project: "trusted_project",
-      candidate: "valid.lean",
-      hasRef: false,
-      compile: true,
-      formal: true,
-      semantic: "not_checked"
-    },
-    {
-      id: "custom_axiom_fails_strict_audit",
-      spec: "1 = 1.",
-      project: "custom_axiom_project",
-      candidate: "custom_axiom_user.lean",
-      hasRef: false,
-      compile: true,
-      formal: false,
-      semantic: "not_checked"
-    }
-  ];
-
-  const EVAL_FILTERS = [
-    { id: "all", label: "All (7)" },
-    { id: "compile", label: "Compiled (4)" },
-    { id: "formal", label: "Formally Verified (2)" },
-    { id: "ref", label: "Reference Checked (2)" },
-    { id: "rejected", label: "Failed / Rejected (5)" }
-  ];
-
-  const metricsGridEl = document.getElementById("metrics-grid");
-  const evalFilterEl = document.getElementById("eval-filter");
-  const evalTbodyEl = document.getElementById("eval-tbody");
-  let activeEvalFilter = "all";
-
-  function renderMetrics() {
-    metricsGridEl.innerHTML = EVAL_METRICS.map(function (m) {
-      const pct = Math.round(m.val * 100);
-      return (
-        '<div class="metric-card">' +
-          '<div class="metric-head">' +
-            '<span class="metric-name">' + escapeHtml(m.name) + "</span>" +
-            '<span class="metric-num">' + m.val.toFixed(3) + "</span>" +
-          "</div>" +
-          '<div class="bar-track"><div class="bar-fill ' + m.cls + '" style="width:' + pct + '%;"></div></div>' +
-          '<div class="small muted">' + escapeHtml(m.desc) + "</div>" +
-        "</div>"
-      );
-    }).join("");
-  }
-
-  function renderEvalTable() {
-    evalFilterEl.innerHTML = "";
-    EVAL_FILTERS.forEach(function (f) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "seg-btn" + (f.id === activeEvalFilter ? " active" : "");
-      btn.textContent = f.label;
-      btn.addEventListener("click", function () {
-        activeEvalFilter = f.id;
-        renderEvalTable();
-      });
-      evalFilterEl.appendChild(btn);
-    });
-
-    const rows = EVAL_TASKS.filter(function (t) {
-      if (activeEvalFilter === "compile") return t.compile;
-      if (activeEvalFilter === "formal") return t.formal;
-      if (activeEvalFilter === "ref") return t.hasRef;
-      if (activeEvalFilter === "rejected") return !t.formal;
-      return true;
-    });
-
-    evalTbodyEl.innerHTML = rows
-      .map(function (t) {
-        const semBadge =
-          t.semantic === "approved_by_reference"
-            ? "ok"
-            : t.semantic === "rejected_by_reference"
-              ? "danger"
-              : "";
-        return (
-          "<tr>" +
-            "<td><code>" + escapeHtml(t.id) + "</code></td>" +
-            '<td class="small">' + escapeHtml(t.spec) + "</td>" +
-            '<td class="small"><code>' + escapeHtml(t.project) + "</code><br><code>" + escapeHtml(t.candidate) + "</code></td>" +
-            '<td><span class="badge ' + (t.compile ? "ok" : "danger") + '">' + (t.compile ? "true" : "false") + "</span></td>" +
-            '<td><span class="badge ' + (t.formal ? "ok" : "danger") + '">' + (t.formal ? "true" : "false") + "</span></td>" +
-            '<td><span class="badge ' + semBadge + '">' + escapeHtml(t.semantic) + "</span></td>" +
-          "</tr>"
-        );
-      })
-      .join("");
-  }
-
-  // ---------------------------------------------------------------------------
   // Utilities
   // ---------------------------------------------------------------------------
   function escapeHtml(str) {
@@ -1587,10 +1979,9 @@
   simImportsEl.value = SIM_PRESETS[0].imports;
   renderSimPresets();
   evaluateSimulator();
+  renderBenchmarks();
   renderReportInspector();
   renderDocker();
   renderPytorch();
   renderRuns();
-  renderMetrics();
-  renderEvalTable();
 })();

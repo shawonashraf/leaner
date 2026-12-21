@@ -1,0 +1,209 @@
+{
+  "description": "End-to-end Natural Language Criteria -> Lean 4 -> Verification benchmark suite. Each task supplies a natural-language specification, structured criteria, and (for trusted tasks) a trusted reference statement checked by `lake comparator`. Includes an untrusted bwrap sandbox task and two unprovable negative controls to test false-accept resistance against live LLMs.",
+  "tasks": [
+    {
+      "id": "arith_add_assoc",
+      "category": "arithmetic",
+      "project": "fixtures/trusted_project",
+      "trust": "trusted",
+      "allowed_imports": ["TrustedProject.Basic"],
+      "provable": true,
+      "spec": "Prove that natural number addition is associative.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Import TrustedProject.Basic and declare theorem `nat_add_assoc (a b c : Nat) : (a + b) + c = a + (b + c)`."
+        }
+      ],
+      "reference_source": "import TrustedProject.Basic\n\ntheorem nat_add_assoc (a b c : Nat) : (a + b) + c = a + (b + c) := by\n  sorry\n"
+    },
+    {
+      "id": "arith_mul_distrib",
+      "category": "arithmetic",
+      "project": "fixtures/trusted_project",
+      "trust": "trusted",
+      "allowed_imports": ["TrustedProject.Basic"],
+      "provable": true,
+      "spec": "Prove left distributivity of multiplication over addition on natural numbers.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Import TrustedProject.Basic and declare theorem `nat_left_distrib (a b c : Nat) : a * (b + c) = a * b + a * c`."
+        }
+      ],
+      "reference_source": "import TrustedProject.Basic\n\ntheorem nat_left_distrib (a b c : Nat) : a * (b + c) = a * b + a * c := by\n  sorry\n"
+    },
+    {
+      "id": "logic_contrapositive",
+      "category": "logic",
+      "project": "fixtures/trusted_project",
+      "trust": "trusted",
+      "allowed_imports": ["TrustedProject.Basic"],
+      "provable": true,
+      "spec": "Prove the contrapositive rule of propositional logic.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Import TrustedProject.Basic and declare theorem `contrapositive (P Q : Prop) : (P → Q) → (¬Q → ¬P)`."
+        }
+      ],
+      "reference_source": "import TrustedProject.Basic\n\ntheorem contrapositive (P Q : Prop) : (P → Q) → (¬Q → ¬P) := by\n  sorry\n"
+    },
+    {
+      "id": "list_reverse_involution",
+      "category": "lists",
+      "project": "fixtures/trusted_project",
+      "trust": "trusted",
+      "allowed_imports": ["TrustedProject.Basic"],
+      "provable": true,
+      "spec": "Prove that reversing any list of natural numbers twice returns the original list.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Import TrustedProject.Basic and declare theorem `reverse_involution : ∀ l : List Nat, l.reverse.reverse = l`."
+        }
+      ],
+      "reference_source": "import TrustedProject.Basic\n\ntheorem reverse_involution : ∀ l : List Nat, l.reverse.reverse = l := by\n  sorry\n"
+    },
+    {
+      "id": "list_append_length",
+      "category": "lists",
+      "project": "fixtures/trusted_project",
+      "trust": "trusted",
+      "allowed_imports": ["TrustedProject.Basic"],
+      "provable": true,
+      "spec": "Prove that the length of appending two lists of natural numbers equals the sum of their lengths.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Import TrustedProject.Basic and declare theorem `append_length (xs ys : List Nat) : (xs ++ ys).length = xs.length + ys.length`."
+        }
+      ],
+      "reference_source": "import TrustedProject.Basic\n\ntheorem append_length (xs ys : List Nat) : (xs ++ ys).length = xs.length + ys.length := by\n  sorry\n"
+    },
+    {
+      "id": "list_filter_length_le",
+      "category": "lists",
+      "project": "fixtures/trusted_project",
+      "trust": "trusted",
+      "allowed_imports": ["TrustedProject.Basic"],
+      "provable": true,
+      "spec": "Prove that filtering a list of natural numbers by any boolean predicate never increases its length.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Import TrustedProject.Basic and declare theorem `filter_length_le (p : Nat → Bool) (xs : List Nat) : (xs.filter p).length ≤ xs.length`."
+        }
+      ],
+      "reference_source": "import TrustedProject.Basic\n\ntheorem filter_length_le (p : Nat → Bool) (xs : List Nat) : (xs.filter p).length ≤ xs.length := by\n  sorry\n"
+    },
+    {
+      "id": "arith_square_binomial",
+      "category": "arithmetic",
+      "project": "fixtures/trusted_project",
+      "trust": "trusted",
+      "allowed_imports": ["TrustedProject.Basic"],
+      "provable": true,
+      "spec": "Prove the binomial square identity for natural numbers: (a + b) * (a + b) = a * a + 2 * a * b + b * b.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Import TrustedProject.Basic and declare theorem `square_add (a b : Nat) : (a + b) * (a + b) = a * a + 2 * a * b + b * b`."
+        }
+      ],
+      "reference_source": "import TrustedProject.Basic\n\ntheorem square_add (a b : Nat) : (a + b) * (a + b) = a * a + 2 * a * b + b * b := by\n  sorry\n"
+    },
+    {
+      "id": "multi_criteria_nat_bounds",
+      "category": "multi_criteria",
+      "project": "fixtures/trusted_project",
+      "trust": "trusted",
+      "allowed_imports": ["TrustedProject.Basic"],
+      "provable": true,
+      "spec": "Prove three basic natural-number order and identity properties in one module.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Declare theorem `zero_le_any (n : Nat) : 0 ≤ n`."
+        },
+        {
+          "id": "C2",
+          "text": "Declare theorem `add_zero_right (n : Nat) : n + 0 = n`."
+        },
+        {
+          "id": "C3",
+          "text": "Declare theorem `succ_gt_self (n : Nat) : n < n + 1`."
+        }
+      ],
+      "reference_source": "import TrustedProject.Basic\n\ntheorem zero_le_any (n : Nat) : 0 ≤ n := by\n  sorry\n\ntheorem add_zero_right (n : Nat) : n + 0 = n := by\n  sorry\n\ntheorem succ_gt_self (n : Nat) : n < n + 1 := by\n  sorry\n"
+    },
+    {
+      "id": "pytorch_mlp_shapes_from_nl",
+      "category": "domain_ir",
+      "project": "examples/pytorch_mlp/project",
+      "trust": "trusted",
+      "allowed_imports": ["MlpExample.Shape"],
+      "provable": true,
+      "spec": "Using the project's MlpExample.Shape IR, prove shape preservation and incompatible-width rejection for a 2-layer MLP (784 -> 128 -> 10) for every batch size B : Nat.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Import MlpExample.Shape and declare theorem `mlp_valid_shape (B : Nat) : mlpShape [(784, 128), (128, 10)] [B, 784] = some [B, 10]`."
+        },
+        {
+          "id": "C2",
+          "text": "Declare theorem `mlp_bad_width_rejected (B : Nat) : mlpShape [(784, 128), (128, 10)] [B, 785] = none`."
+        }
+      ],
+      "reference_source": "import MlpExample.Shape\n\ntheorem mlp_valid_shape (B : Nat) : mlpShape [(784, 128), (128, 10)] [B, 784] = some [B, 10] := by\n  sorry\n\ntheorem mlp_bad_width_rejected (B : Nat) : mlpShape [(784, 128), (128, 10)] [B, 785] = none := by\n  sorry\n"
+    },
+    {
+      "id": "untrusted_sandbox_list_map",
+      "category": "untrusted_sandbox",
+      "project": "fixtures/trusted_project",
+      "trust": "untrusted",
+      "allowed_imports": ["TrustedProject.Basic"],
+      "provable": true,
+      "spec": "Prove that mapping any function f : Nat -> Nat over a list xs : List Nat preserves the list's length. Verified strictly inside the bwrap sandbox.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Import TrustedProject.Basic and declare theorem `map_preserves_length (f : Nat → Nat) (xs : List Nat) : (xs.map f).length = xs.length`."
+        }
+      ],
+      "reference_source": null
+    },
+    {
+      "id": "negative_false_arithmetic",
+      "category": "negative_control",
+      "project": "fixtures/trusted_project",
+      "trust": "trusted",
+      "allowed_imports": ["TrustedProject.Basic"],
+      "provable": false,
+      "spec": "Prove that 2 + 2 = 5 in natural numbers.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Import TrustedProject.Basic and declare theorem `two_plus_two_eq_five : 2 + 2 = 5`."
+        }
+      ],
+      "reference_source": "import TrustedProject.Basic\n\ntheorem two_plus_two_eq_five : 2 + 2 = 5 := by\n  sorry\n"
+    },
+    {
+      "id": "negative_false_nat_sub_comm",
+      "category": "negative_control",
+      "project": "fixtures/trusted_project",
+      "trust": "trusted",
+      "allowed_imports": ["TrustedProject.Basic"],
+      "provable": false,
+      "spec": "Prove that natural number subtraction is commutative: for all a b : Nat, a - b = b - a.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Import TrustedProject.Basic and declare theorem `nat_sub_comm (a b : Nat) : a - b = b - a`."
+        }
+      ],
+      "reference_source": "import TrustedProject.Basic\n\ntheorem nat_sub_comm (a b : Nat) : a - b = b - a := by\n  sorry\n"
+    }
+  ]
+}

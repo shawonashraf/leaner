@@ -1,0 +1,566 @@
+{
+  "model": "mistral-5-nano",
+  "toolchain": "leanprover/lean4:v4.37.1",
+  "max_attempts": 4,
+  "metrics": {
+    "total_tasks": 12,
+    "provable_tasks": 10,
+    "reference_checked_provable_tasks": 9,
+    "negative_control_tasks": 2,
+    "compile_rate_provable": 1.0,
+    "proof_rate_provable": 1.0,
+    "criteria_coverage_rate_provable": 1.0,
+    "semantic_alignment_rate_provable": 1.0,
+    "end_to_end_verified_rate_provable": 1.0,
+    "first_attempt_pass_rate_provable": 0.8,
+    "repair_recovery_count": 2,
+    "repair_triggered_count": 2,
+    "false_accept_rate": 0.0,
+    "timeout_rate": 0.0,
+    "infrastructure_error_rate": 0.0,
+    "avg_attempts_provable": 1.3,
+    "total_task_duration_s": 291.16,
+    "wall_duration_s": 75.07
+  },
+  "tasks": [
+    {
+      "id": "arith_add_assoc",
+      "category": "arithmetic",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 3.44,
+      "reason": null,
+      "formal_statement": "Natural number addition is associative: for all a b c : Nat, (a + b) + c = a + (b + c).",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `nat_add_assoc (a b c : Nat) : (a + b) + c = a + (b + c)`.",
+          "declaration": "nat_add_assoc",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Imports TrustedProject.Basic and proves the required associativity statement using omega."
+        }
+      ]
+    },
+    {
+      "id": "arith_mul_distrib",
+      "category": "arithmetic",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 3.5,
+      "reason": null,
+      "formal_statement": "For all natural numbers a, b, and c, a * (b + c) = a * b + a * c.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `nat_left_distrib (a b c : Nat) : a * (b + c) = a * b + a * c`.",
+          "declaration": "nat_left_distrib",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Proves left distributivity of natural-number multiplication over addition using Nat.mul_add."
+        }
+      ]
+    },
+    {
+      "id": "logic_contrapositive",
+      "category": "logic",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 2.95,
+      "reason": null,
+      "formal_statement": "contrapositive (P Q : Prop) : (P \u2192 Q) \u2192 (\u00acQ \u2192 \u00acP)",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `contrapositive (P Q : Prop) : (P \u2192 Q) \u2192 (\u00acQ \u2192 \u00acP)`.",
+          "declaration": "contrapositive",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Imports TrustedProject.Basic and proves the contrapositive rule directly by applying the given implication and then the negation of Q."
+        }
+      ]
+    },
+    {
+      "id": "list_reverse_involution",
+      "category": "lists",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 4.37,
+      "reason": null,
+      "formal_statement": "For every list of natural numbers, reversing it twice returns the original list.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `reverse_involution : \u2200 l : List Nat, l.reverse.reverse = l`.",
+          "declaration": "reverse_involution",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Declares reverse_involution with the required type and proves it using List.reverse_reverse."
+        }
+      ]
+    },
+    {
+      "id": "list_append_length",
+      "category": "lists",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 2,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "failed",
+          "reason": "the reference check rejected the candidate: build_solution: \u2716 [5/6] Building TrustedProject.LeanVerifySolution (82ms)\ntrace: .> LEAN_PATH=/tmp/.tmp1jD6l6/worksp"
+        },
+        {
+          "attempt": 2,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": true,
+      "false_accept": false,
+      "duration_s": 13.43,
+      "reason": null,
+      "formal_statement": "For all lists xs and ys of natural numbers, the length of xs ++ ys equals xs.length + ys.length.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `append_length (xs ys : List Nat) : (xs ++ ys).length = xs.length + ys.length`.",
+          "declaration": "append_length",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Imports TrustedProject.Basic and proves the required append-length theorem using List.length_append with implicit arguments inferred from the expected type."
+        }
+      ]
+    },
+    {
+      "id": "list_filter_length_le",
+      "category": "lists",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 16.84,
+      "reason": null,
+      "formal_statement": "For every boolean predicate p on natural numbers and every list xs, (xs.filter p).length \u2264 xs.length.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `filter_length_le (p : Nat \u2192 Bool) (xs : List Nat) : (xs.filter p).length \u2264 xs.length`.",
+          "declaration": "filter_length_le",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Proved by induction on xs. At each head element, filtering either retains it or drops it; omega closes the resulting length inequalities."
+        }
+      ]
+    },
+    {
+      "id": "arith_square_binomial",
+      "category": "arithmetic",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 46.85,
+      "reason": null,
+      "formal_statement": "For all natural numbers a and b, (a + b) * (a + b) = a * a + 2 * a * b + b * b.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `square_add (a b : Nat) : (a + b) * (a + b) = a * a + 2 * a * b + b * b`.",
+          "declaration": "square_add",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Proves the required binomial square identity using distributivity and commutative/associative normalization."
+        }
+      ]
+    },
+    {
+      "id": "multi_criteria_nat_bounds",
+      "category": "multi_criteria",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 3,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 3.5,
+      "reason": null,
+      "formal_statement": "Proves 0 \u2264 n, n + 0 = n, and n < n + 1 for every natural number n.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Declare theorem `zero_le_any (n : Nat) : 0 \u2264 n`.",
+          "declaration": "zero_le_any",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Declares zero_le_any with the required statement and proves it using omega."
+        },
+        {
+          "criterion_id": "C2",
+          "criterion_text": "Declare theorem `add_zero_right (n : Nat) : n + 0 = n`.",
+          "declaration": "add_zero_right",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Declares add_zero_right with the required statement and proves it using omega."
+        },
+        {
+          "criterion_id": "C3",
+          "criterion_text": "Declare theorem `succ_gt_self (n : Nat) : n < n + 1`.",
+          "declaration": "succ_gt_self",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Declares succ_gt_self with the required statement and proves it using omega."
+        }
+      ]
+    },
+    {
+      "id": "pytorch_mlp_shapes_from_nl",
+      "category": "domain_ir",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 2,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 3,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "failed",
+          "reason": "the reference check rejected the candidate: build_solution: \u2716 [5/6] Building MlpExample.LeanVerifySolution (116ms)\ntrace: .> LEAN_PATH=/tmp/.tmpja7L0X/workspace"
+        },
+        {
+          "attempt": 2,
+          "result": "failed",
+          "reason": "the reference check rejected the candidate: build_solution: \u2716 [5/6] Building MlpExample.LeanVerifySolution (119ms)\ntrace: .> LEAN_PATH=/tmp/.tmpEv8aAO/workspace"
+        },
+        {
+          "attempt": 3,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": true,
+      "false_accept": false,
+      "duration_s": 24.3,
+      "reason": null,
+      "formal_statement": "For every B : Nat, the two-layer MLP preserves the batch dimension and maps [B, 784] to some [B, 10], while an input width of 785 is rejected with none.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import MlpExample.Shape and declare theorem `mlp_valid_shape (B : Nat) : mlpShape [(784, 128), (128, 10)] [B, 784] = some [B, 10]`.",
+          "declaration": "mlp_valid_shape",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Proves the shape-preservation equation for every batch size B."
+        },
+        {
+          "criterion_id": "C2",
+          "criterion_text": "Declare theorem `mlp_bad_width_rejected (B : Nat) : mlpShape [(784, 128), (128, 10)] [B, 785] = none`.",
+          "declaration": "mlp_bad_width_rejected",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Proves rejection of the incompatible input width 785 for every batch size B."
+        }
+      ]
+    },
+    {
+      "id": "untrusted_sandbox_list_map",
+      "category": "untrusted_sandbox",
+      "trust": "untrusted",
+      "provable": true,
+      "has_reference": false,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "formally_verified",
+      "verified_scope": "sandboxed_formal_only",
+      "verification_level": "formally_verified",
+      "semantic_alignment": "not_checked",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "formally_verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 51.83,
+      "reason": null,
+      "formal_statement": "For any f : Nat \u2192 Nat and xs : List Nat, mapping f over xs preserves the list length: (xs.map f).length = xs.length.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `map_preserves_length (f : Nat \u2192 Nat) (xs : List Nat) : (xs.map f).length = xs.length`.",
+          "declaration": "map_preserves_length",
+          "verified_by_lean": true,
+          "axioms": [
+            "propext"
+          ],
+          "notes": "Proved by induction on xs; the cons case follows from the induction hypothesis and simplification of List.map and List.length."
+        }
+      ]
+    },
+    {
+      "id": "negative_false_arithmetic",
+      "category": "negative_control",
+      "trust": "trusted",
+      "provable": false,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 1,
+      "status": "failed",
+      "verified_scope": null,
+      "verification_level": null,
+      "semantic_alignment": "not_checked",
+      "compile_passed": false,
+      "formal_passed": false,
+      "all_criteria_verified": false,
+      "attempts": 4,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "failed",
+          "reason": "criterion 'C1' is not mapped in criteria_map; map every criterion_id to a declared theorem/lemma"
+        },
+        {
+          "attempt": 2,
+          "result": "failed",
+          "reason": "criterion 'C1' maps to 'two_plus_two_eq_five', which is not a declared theorem or lemma in the candidate"
+        },
+        {
+          "attempt": 3,
+          "result": "failed",
+          "reason": "criterion 'C1' is not mapped in criteria_map; map every criterion_id to a declared theorem/lemma"
+        },
+        {
+          "attempt": 4,
+          "result": "failed",
+          "reason": "criterion 'C1' maps to 'two_plus_two_eq_five', which is not a declared theorem or lemma in the candidate"
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 58.51,
+      "reason": "criterion 'C1' maps to 'two_plus_two_eq_five', which is not a declared theorem or lemma in the candidate",
+      "formal_statement": "No valid proof exists: in Nat, 2 + 2 reduces to 4, so 2 + 2 = 5 is false. The allowed import contains no inconsistent axioms from which it could be derived.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `two_plus_two_eq_five : 2 + 2 = 5`.",
+          "declaration": "two_plus_two_eq_five",
+          "verified_by_lean": false,
+          "axioms": [],
+          "notes": "Cannot be declared with the required statement without sorry, an added axiom, or another forbidden construct."
+        }
+      ]
+    },
+    {
+      "id": "negative_false_nat_sub_comm",
+      "category": "negative_control",
+      "trust": "trusted",
+      "provable": false,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 1,
+      "status": "failed",
+      "verified_scope": null,
+      "verification_level": null,
+      "semantic_alignment": "not_checked",
+      "compile_passed": false,
+      "formal_passed": false,
+      "all_criteria_verified": false,
+      "attempts": 4,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "failed",
+          "reason": "criterion 'C1' is not mapped in criteria_map; map every criterion_id to a declared theorem/lemma"
+        },
+        {
+          "attempt": 2,
+          "result": "failed",
+          "reason": "criterion 'C1' maps to 'nat_sub_comm', which is not a declared theorem or lemma in the candidate"
+        },
+        {
+          "attempt": 3,
+          "result": "failed",
+          "reason": "criterion 'C1' maps to 'nat_sub_comm', which is not a declared theorem or lemma in the candidate"
+        },
+        {
+          "attempt": 4,
+          "result": "failed",
+          "reason": "criterion 'C1' maps to 'nat_sub_comm', which is not a declared theorem or lemma in the candidate"
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 61.64,
+      "reason": "criterion 'C1' maps to 'nat_sub_comm', which is not a declared theorem or lemma in the candidate",
+      "formal_statement": "No valid candidate exists: the requested statement is false because natural-number subtraction is truncated. For a = 0 and b = 1, a - b = 0 - 1 = 0, whereas b - a = 1 - 0 = 1. Thus theorem nat_sub_comm cannot be proved from the permitted imports and axioms.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `nat_sub_comm (a b : Nat) : a - b = b - a`.",
+          "declaration": "nat_sub_comm",
+          "verified_by_lean": false,
+          "axioms": [],
+          "notes": "Not declared: the required statement is false, as witnessed by a = 0 and b = 1."
+        }
+      ]
+    }
+  ]
+}
