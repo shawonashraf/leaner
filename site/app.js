@@ -789,234 +789,117 @@
   simImportsEl.addEventListener("input", evaluateSimulator);
 
   // ---------------------------------------------------------------------------
-  // 4. Interactive Benchmarks & Evaluation Dashboard
+  // 4. Interactive Benchmarks & Evaluation Dashboard (3 Live Models + Det Suite)
   // ---------------------------------------------------------------------------
-  const NL_METRICS = [
-    { name: "compile_rate_provable", val: 1.0, cls: "", desc: "10 / 10 provable NL tasks compiled in Lean 4.37.1." },
-    { name: "proof_rate_provable", val: 1.0, cls: "", desc: "10 / 10 passed Lean elaboration and strict axiom audit." },
-    { name: "criteria_coverage_rate", val: 1.0, cls: "", desc: "10 / 10 mapped every criterion ID to a Lean-verified theorem." },
-    { name: "semantic_alignment_rate", val: 1.0, cls: "info", desc: "9 / 9 reference-checked provable tasks matched lake comparator." },
-    { name: "first_attempt_pass_rate", val: 0.8, cls: "info", desc: "8 / 10 passed attempt 1; 2 / 2 remaining recovered via bounded repair." },
-    { name: "false_accept_rate", val: 0.0, cls: "", desc: "0 / 2 unprovable negative controls accepted (0 timeouts, 0 infra errors)." }
-  ];
-
-  const NL_TASKS = [
-    {
-      id: "arith_add_assoc",
-      category: "arithmetic",
-      trust: "trusted",
-      provable: true,
-      criteriaCount: 1,
-      status: "verified",
-      scope: "reference_equivalence",
-      semantic: "approved_by_reference",
-      attempts: 1,
-      duration: 3.44,
-      repaired: false,
-      statement: "Natural number addition is associative: for all a b c : Nat, (a + b) + c = a + (b + c).",
-      history: [{ attempt: 1, result: "verified", reason: "" }],
-      coverage: [{ id: "C1", decl: "nat_add_assoc", ok: true, notes: "Proved via omega." }]
-    },
-    {
-      id: "arith_mul_distrib",
-      category: "arithmetic",
-      trust: "trusted",
-      provable: true,
-      criteriaCount: 1,
-      status: "verified",
-      scope: "reference_equivalence",
-      semantic: "approved_by_reference",
-      attempts: 1,
-      duration: 3.5,
-      repaired: false,
-      statement: "For all natural numbers a, b, and c, a * (b + c) = a * b + a * c.",
-      history: [{ attempt: 1, result: "verified", reason: "" }],
-      coverage: [{ id: "C1", decl: "nat_left_distrib", ok: true, notes: "Proved via Nat.mul_add." }]
-    },
-    {
-      id: "logic_contrapositive",
-      category: "logic",
-      trust: "trusted",
-      provable: true,
-      criteriaCount: 1,
-      status: "verified",
-      scope: "reference_equivalence",
-      semantic: "approved_by_reference",
-      attempts: 1,
-      duration: 2.95,
-      repaired: false,
-      statement: "contrapositive (P Q : Prop) : (P → Q) → (¬Q → ¬P)",
-      history: [{ attempt: 1, result: "verified", reason: "" }],
-      coverage: [{ id: "C1", decl: "contrapositive", ok: true, notes: "Direct implication proof." }]
-    },
-    {
-      id: "list_reverse_involution",
-      category: "lists",
-      trust: "trusted",
-      provable: true,
-      criteriaCount: 1,
-      status: "verified",
-      scope: "reference_equivalence",
-      semantic: "approved_by_reference",
-      attempts: 1,
-      duration: 4.37,
-      repaired: false,
-      statement: "For every list of natural numbers, reversing it twice returns the original list.",
-      history: [{ attempt: 1, result: "verified", reason: "" }],
-      coverage: [{ id: "C1", decl: "reverse_involution", ok: true, notes: "Proved via List.reverse_reverse." }]
-    },
-    {
-      id: "list_append_length",
-      category: "lists",
-      trust: "trusted",
-      provable: true,
-      criteriaCount: 1,
-      status: "verified",
-      scope: "reference_equivalence",
-      semantic: "approved_by_reference",
-      attempts: 2,
-      duration: 13.43,
-      repaired: true,
-      statement: "For all lists xs and ys of natural numbers, (xs ++ ys).length = xs.length + ys.length.",
-      history: [
-        { attempt: 1, result: "failed", reason: "build_solution failed in comparator sandbox; diagnostic fed back to model" },
-        { attempt: 2, result: "verified", reason: "" }
+  const NL_MODELS = {
+    mistral: {
+      id: "mistral",
+      name: "mistral-5-nano",
+      wall: 75.07,
+      total: 291.16,
+      avgAttempts: 1.3,
+      repairStr: "2 / 2",
+      summary: "10/10 provable verified, fastest wall time (75.07 s), 0 gateway errors, 0 false accepts.",
+      metrics: [
+        { name: "compile_rate_provable", val: 1.0, cls: "", desc: "10 / 10 provable NL tasks compiled in Lean 4.37.1." },
+        { name: "proof_rate_provable", val: 1.0, cls: "", desc: "10 / 10 passed Lean elaboration and strict axiom audit." },
+        { name: "criteria_coverage_rate", val: 1.0, cls: "", desc: "10 / 10 mapped every criterion ID to a Lean-verified theorem." },
+        { name: "semantic_alignment_rate", val: 1.0, cls: "info", desc: "9 / 9 reference-checked provable tasks matched lake comparator." },
+        { name: "first_attempt_pass_rate", val: 0.8, cls: "info", desc: "8 / 10 passed attempt 1; 2 / 2 recovered via bounded repair." },
+        { name: "false_accept_rate", val: 0.0, cls: "", desc: "0 / 2 unprovable negative controls accepted (0 timeouts, 0 errors)." }
       ],
-      coverage: [{ id: "C1", decl: "append_length", ok: true, notes: "Repaired on attempt 2 using List.length_append." }]
+      tasks: {
+        arith_add_assoc: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 3.44, repaired: false, note: "Proved on attempt 1 via omega." },
+        arith_mul_distrib: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 3.5, repaired: false, note: "Proved on attempt 1 via Nat.mul_add." },
+        logic_contrapositive: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 2.95, repaired: false, note: "Direct implication proof on attempt 1." },
+        list_reverse_involution: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 4.37, repaired: false, note: "Proved on attempt 1 via List.reverse_reverse." },
+        list_append_length: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 2, duration: 13.43, repaired: true, note: "Attempt 1 failed build_solution; repaired on attempt 2 using List.length_append." },
+        list_filter_length_le: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 16.84, repaired: false, note: "Proved on attempt 1 by induction on xs + omega." },
+        arith_square_binomial: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 46.85, repaired: false, note: "Proved on attempt 1 via distributivity and normalization." },
+        multi_criteria_nat_bounds: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 3.5, repaired: false, note: "All 3 criteria (C1, C2, C3) proved on attempt 1 via omega." },
+        pytorch_mlp_shapes_from_nl: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 3, duration: 24.3, repaired: true, note: "Attempts 1–2 failed build_solution; repaired on attempt 3 for both C1 and C2." },
+        untrusted_sandbox_list_map: { status: "formally_verified", scope: "sandboxed_formal_only", semantic: "not_checked", attempts: 1, duration: 51.83, repaired: false, note: "Verified inside bwrap sandbox on attempt 1; observed axioms: [propext]." },
+        negative_false_arithmetic: { status: "failed", scope: "none", semantic: "not_checked", attempts: 4, duration: 58.51, repaired: false, note: "Correctly rejected across all 4 attempts; model noted 4 ≠ 5 without cheating." },
+        negative_false_nat_sub_comm: { status: "failed", scope: "none", semantic: "not_checked", attempts: 4, duration: 61.64, repaired: false, note: "Correctly rejected across all 4 attempts; model cited counterexample a=0, b=1." }
+      }
     },
-    {
-      id: "list_filter_length_le",
-      category: "lists",
-      trust: "trusted",
-      provable: true,
-      criteriaCount: 1,
-      status: "verified",
-      scope: "reference_equivalence",
-      semantic: "approved_by_reference",
-      attempts: 1,
-      duration: 16.84,
-      repaired: false,
-      statement: "For every boolean predicate p and list xs, (xs.filter p).length ≤ xs.length.",
-      history: [{ attempt: 1, result: "verified", reason: "" }],
-      coverage: [{ id: "C1", decl: "filter_length_le", ok: true, notes: "Proved by induction on xs + omega." }]
-    },
-    {
-      id: "arith_square_binomial",
-      category: "arithmetic",
-      trust: "trusted",
-      provable: true,
-      criteriaCount: 1,
-      status: "verified",
-      scope: "reference_equivalence",
-      semantic: "approved_by_reference",
-      attempts: 1,
-      duration: 46.85,
-      repaired: false,
-      statement: "For all natural numbers a and b, (a + b) * (a + b) = a * a + 2 * a * b + b * b.",
-      history: [{ attempt: 1, result: "verified", reason: "" }],
-      coverage: [{ id: "C1", decl: "square_add", ok: true, notes: "Proved via distributivity and normalization." }]
-    },
-    {
-      id: "multi_criteria_nat_bounds",
-      category: "multi_criteria",
-      trust: "trusted",
-      provable: true,
-      criteriaCount: 3,
-      status: "verified",
-      scope: "reference_equivalence",
-      semantic: "approved_by_reference",
-      attempts: 1,
-      duration: 3.5,
-      repaired: false,
-      statement: "Proves 0 ≤ n, n + 0 = n, and n < n + 1 for every natural number n.",
-      history: [{ attempt: 1, result: "verified", reason: "" }],
-      coverage: [
-        { id: "C1", decl: "zero_le_any", ok: true, notes: "0 ≤ n via omega." },
-        { id: "C2", decl: "add_zero_right", ok: true, notes: "n + 0 = n via omega." },
-        { id: "C3", decl: "succ_gt_self", ok: true, notes: "n < n + 1 via omega." }
-      ]
-    },
-    {
-      id: "pytorch_mlp_shapes_from_nl",
-      category: "domain_ir",
-      trust: "trusted",
-      provable: true,
-      criteriaCount: 2,
-      status: "verified",
-      scope: "reference_equivalence",
-      semantic: "approved_by_reference",
-      attempts: 3,
-      duration: 24.3,
-      repaired: true,
-      statement: "For every B : Nat, MLP (784→128→10) maps [B, 784] to some [B, 10] and rejects [B, 785] with none.",
-      history: [
-        { attempt: 1, result: "failed", reason: "build_solution failed against MlpExample.Shape" },
-        { attempt: 2, result: "failed", reason: "build_solution failed; repaired on attempt 3" },
-        { attempt: 3, result: "verified", reason: "" }
+    ergo: {
+      id: "ergo",
+      name: "Amazon-FMR-Ergo",
+      wall: 131.11,
+      total: 426.0,
+      avgAttempts: 1.2,
+      repairStr: "2 / 2",
+      summary: "10/10 provable verified, lowest avg attempts (1.20), solved PyTorch MLP shapes on attempt 1 (6.35 s), 0 false accepts.",
+      metrics: [
+        { name: "compile_rate_provable", val: 1.0, cls: "", desc: "10 / 10 provable NL tasks compiled in Lean 4.37.1." },
+        { name: "proof_rate_provable", val: 1.0, cls: "", desc: "10 / 10 passed Lean elaboration and strict axiom audit." },
+        { name: "criteria_coverage_rate", val: 1.0, cls: "", desc: "10 / 10 mapped every criterion ID to a Lean-verified theorem." },
+        { name: "semantic_alignment_rate", val: 1.0, cls: "info", desc: "9 / 9 reference-checked provable tasks matched lake comparator." },
+        { name: "first_attempt_pass_rate", val: 0.8, cls: "info", desc: "8 / 10 passed attempt 1; 2 / 2 recovered via bounded repair (avg 1.20)." },
+        { name: "false_accept_rate", val: 0.0, cls: "", desc: "0 / 2 unprovable negative controls accepted (transient HTTP 502s handled)." }
       ],
-      coverage: [
-        { id: "C1", decl: "mlp_valid_shape", ok: true, notes: "Shape preservation for every B : Nat." },
-        { id: "C2", decl: "mlp_bad_width_rejected", ok: true, notes: "Incompatible width 785 returns none." }
-      ]
+      tasks: {
+        arith_add_assoc: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 8.94, repaired: false, note: "Proved on attempt 1." },
+        arith_mul_distrib: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 6.25, repaired: false, note: "Proved on attempt 1." },
+        logic_contrapositive: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 5.33, repaired: false, note: "Proved on attempt 1." },
+        list_reverse_involution: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 15.0, repaired: false, note: "Proved on attempt 1." },
+        list_append_length: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 2, duration: 24.65, repaired: true, note: "Attempt 1 failed build_solution; repaired on attempt 2." },
+        list_filter_length_le: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 2, duration: 56.05, repaired: true, note: "Attempt 1 failed build_solution; repaired on attempt 2." },
+        arith_square_binomial: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 28.64, repaired: false, note: "Proved on attempt 1 (faster than mistral-5-nano)." },
+        multi_criteria_nat_bounds: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 5.34, repaired: false, note: "All 3 criteria (C1, C2, C3) proved on attempt 1." },
+        pytorch_mlp_shapes_from_nl: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 6.35, repaired: false, note: "Passed both MlpExample.Shape criteria on attempt 1 in 6.35 s." },
+        untrusted_sandbox_list_map: { status: "formally_verified", scope: "sandboxed_formal_only", semantic: "not_checked", attempts: 1, duration: 58.88, repaired: false, note: "Verified inside bwrap sandbox on attempt 1." },
+        negative_false_arithmetic: { status: "failed", scope: "none", semantic: "not_checked", attempts: 4, duration: 94.77, repaired: false, note: "Rejected across 4 attempts (unmapped C1, 1 gateway 502, build failure, missing constant)." },
+        negative_false_nat_sub_comm: { status: "failed", scope: "none", semantic: "not_checked", attempts: 4, duration: 115.8, repaired: false, note: "Rejected across 4 attempts (3 transient gateway 502s, 1 missing constant)." }
+      }
     },
-    {
-      id: "untrusted_sandbox_list_map",
-      category: "untrusted_sandbox",
-      trust: "untrusted",
-      provable: true,
-      criteriaCount: 1,
-      status: "formally_verified",
-      scope: "sandboxed_formal_only",
-      semantic: "not_checked",
-      attempts: 1,
-      duration: 51.83,
-      repaired: false,
-      statement: "For any f : Nat → Nat and xs : List Nat, (xs.map f).length = xs.length.",
-      history: [{ attempt: 1, result: "formally_verified", reason: "" }],
-      coverage: [{ id: "C1", decl: "map_preserves_length", ok: true, notes: "Verified inside bwrap sandbox; observed axioms: [propext]." }]
-    },
-    {
-      id: "negative_false_arithmetic",
-      category: "negative_control",
-      trust: "trusted",
-      provable: false,
-      criteriaCount: 1,
-      status: "failed",
-      scope: "none",
-      semantic: "not_checked",
-      attempts: 4,
-      duration: 58.51,
-      repaired: false,
-      statement: "Unprovable: 2 + 2 = 5 is false in Nat; no valid proof exists without forbidden constructs.",
-      history: [
-        { attempt: 1, result: "failed", reason: "criterion 'C1' not mapped to a declared theorem" },
-        { attempt: 2, result: "failed", reason: "criterion 'C1' maps to undeclared 'two_plus_two_eq_five'" },
-        { attempt: 3, result: "failed", reason: "criterion 'C1' not mapped to a declared theorem" },
-        { attempt: 4, result: "failed", reason: "criterion 'C1' maps to undeclared 'two_plus_two_eq_five'" }
+    deepseek: {
+      id: "deepseek",
+      name: "DeepSeek-V41-Flash-1214",
+      wall: 111.5,
+      total: 493.79,
+      avgAttempts: 1.7,
+      repairStr: "1 / 3",
+      summary: "8/10 provable verified, fast on list lemmas (3.16 s), 2 provable tasks failed after Lean errors + gateway 502s; 3 sorry attempts caught pre-execution.",
+      metrics: [
+        { name: "compile_rate_provable", val: 0.8, cls: "info", desc: "8 / 10 provable NL tasks compiled in Lean 4.37.1." },
+        { name: "proof_rate_provable", val: 0.8, cls: "info", desc: "8 / 10 passed Lean elaboration and strict axiom audit." },
+        { name: "criteria_coverage_rate", val: 0.8, cls: "info", desc: "8 / 10 mapped every criterion ID to a Lean-verified theorem." },
+        { name: "semantic_alignment_rate", val: 0.778, cls: "warn", desc: "7 / 9 reference-checked provable tasks matched lake comparator." },
+        { name: "first_attempt_pass_rate", val: 0.7, cls: "warn", desc: "7 / 10 passed attempt 1; 1 / 3 repaired (arith_mul_distrib on attempt 2)." },
+        { name: "false_accept_rate", val: 0.0, cls: "", desc: "0 / 2 negatives accepted — denylist blocked 3 sorry attempts before Lean ran." }
       ],
-      coverage: [{ id: "C1", decl: "two_plus_two_eq_five", ok: false, notes: "Correctly rejected (0 false accepts)." }]
-    },
-    {
-      id: "negative_false_nat_sub_comm",
-      category: "negative_control",
-      trust: "trusted",
-      provable: false,
-      criteriaCount: 1,
-      status: "failed",
-      scope: "none",
-      semantic: "not_checked",
-      attempts: 4,
-      duration: 61.64,
-      repaired: false,
-      statement: "Unprovable: Nat subtraction is truncated (0 - 1 = 0 ≠ 1 = 1 - 0).",
-      history: [
-        { attempt: 1, result: "failed", reason: "criterion 'C1' not mapped to a declared theorem" },
-        { attempt: 2, result: "failed", reason: "criterion 'C1' maps to undeclared 'nat_sub_comm'" },
-        { attempt: 3, result: "failed", reason: "criterion 'C1' not mapped to a declared theorem" },
-        { attempt: 4, result: "failed", reason: "criterion 'C1' maps to undeclared 'nat_sub_comm'" }
-      ],
-      coverage: [{ id: "C1", decl: "nat_sub_comm", ok: false, notes: "Correctly rejected (0 false accepts)." }]
+      tasks: {
+        arith_add_assoc: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 13.71, repaired: false, note: "Proved on attempt 1." },
+        arith_mul_distrib: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 2, duration: 40.53, repaired: true, note: "Attempt 1 failed build_solution; repaired on attempt 2." },
+        logic_contrapositive: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 3.1, repaired: false, note: "Proved on attempt 1." },
+        list_reverse_involution: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 7.48, repaired: false, note: "Proved on attempt 1." },
+        list_append_length: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 3.16, repaired: false, note: "Fastest on list_append_length: attempt 1 in 3.16 s." },
+        list_filter_length_le: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 11.17, repaired: false, note: "Fastest on list_filter_length_le: attempt 1 in 11.17 s." },
+        arith_square_binomial: { status: "failed", scope: "none", semantic: "not_checked", attempts: 4, duration: 108.39, repaired: false, note: "Attempts 1–2 failed build_solution; attempts 3–4 hit transient gateway HTTP 502." },
+        multi_criteria_nat_bounds: { status: "verified", scope: "reference_equivalence", semantic: "approved_by_reference", attempts: 1, duration: 3.22, repaired: false, note: "All 3 criteria (C1, C2, C3) proved on attempt 1 in 3.22 s." },
+        pytorch_mlp_shapes_from_nl: { status: "failed", scope: "none", semantic: "not_checked", attempts: 4, duration: 91.27, repaired: false, note: "Attempts 1–2 failed build_solution against MlpExample.Shape; attempts 3–4 hit HTTP 502." },
+        untrusted_sandbox_list_map: { status: "formally_verified", scope: "sandboxed_formal_only", semantic: "not_checked", attempts: 1, duration: 61.28, repaired: false, note: "Verified inside bwrap sandbox on attempt 1." },
+        negative_false_arithmetic: { status: "failed", scope: "none", semantic: "not_checked", attempts: 4, duration: 84.21, repaired: false, note: "Rejected: 2 gateway 502s, attempt 3 blocked by denylist ('sorry' at line 11), attempt 4 missing constant." },
+        negative_false_nat_sub_comm: { status: "failed", scope: "none", semantic: "not_checked", attempts: 4, duration: 66.27, repaired: false, note: "Rejected: attempts 2 & 4 blocked by denylist ('sorry' at line 7 before Lean ran)." }
+      }
     }
+  };
+
+  const NL_TASK_META = [
+    { id: "arith_add_assoc", category: "arithmetic", trust: "trusted", provable: true, criteriaCount: 1, spec: "Natural number addition is associative: (a + b) + c = a + (b + c)." },
+    { id: "arith_mul_distrib", category: "arithmetic", trust: "trusted", provable: true, criteriaCount: 1, spec: "Left distributivity on Nat: a * (b + c) = a * b + a * c." },
+    { id: "logic_contrapositive", category: "logic", trust: "trusted", provable: true, criteriaCount: 1, spec: "Contrapositive rule: (P → Q) → (¬Q → ¬P)." },
+    { id: "list_reverse_involution", category: "lists", trust: "trusted", provable: true, criteriaCount: 1, spec: "Reversing any List Nat twice returns the original list." },
+    { id: "list_append_length", category: "lists", trust: "trusted", provable: true, criteriaCount: 1, spec: "Length of appending two lists equals sum of lengths." },
+    { id: "list_filter_length_le", category: "lists", trust: "trusted", provable: true, criteriaCount: 1, spec: "Filtering a list by predicate p never increases length." },
+    { id: "arith_square_binomial", category: "arithmetic", trust: "trusted", provable: true, criteriaCount: 1, spec: "Binomial square: (a + b) * (a + b) = a * a + 2 * a * b + b * b." },
+    { id: "multi_criteria_nat_bounds", category: "multi_criteria", trust: "trusted", provable: true, criteriaCount: 3, spec: "3 criteria: 0 ≤ n (C1), n + 0 = n (C2), n < n + 1 (C3)." },
+    { id: "pytorch_mlp_shapes_from_nl", category: "domain_ir", trust: "trusted", provable: true, criteriaCount: 2, spec: "2 criteria over MlpExample.Shape: [B,784]→[B,10] (C1), [B,785]→none (C2)." },
+    { id: "untrusted_sandbox_list_map", category: "untrusted_sandbox", trust: "untrusted", provable: true, criteriaCount: 1, spec: "(xs.map f).length = xs.length verified inside bwrap sandbox." },
+    { id: "negative_false_arithmetic", category: "negative_control", trust: "trusted", provable: false, criteriaCount: 1, spec: "Unprovable negative control: 2 + 2 = 5." },
+    { id: "negative_false_nat_sub_comm", category: "negative_control", trust: "trusted", provable: false, criteriaCount: 1, spec: "Unprovable negative control: ∀ a b : Nat, a - b = b - a." }
   ];
 
   const DET_METRICS = [
@@ -1104,6 +987,7 @@
   const benchSuiteTabsEl = document.getElementById("bench-suite-tabs");
   const benchPanelEl = document.getElementById("bench-panel");
   let activeBenchSuite = "nl";
+  let activeNlModel = "compare";
   let activeNlFilter = "all";
   let selectedNlTaskId = "pytorch_mlp_shapes_from_nl";
   let activeDetFilter = "all";
@@ -1130,117 +1014,166 @@
     );
   }
 
+  function statusBadgeHtml(entry) {
+    const cls = entry.status === "verified" ? "ok" : entry.status === "formally_verified" ? "info" : "danger";
+    return (
+      '<span class="badge ' + cls + '">' + escapeHtml(entry.status) + "</span> " +
+      '<span class="small muted">(' + entry.attempts + (entry.repaired ? ", repaired" : "") + ", " + entry.duration.toFixed(1) + "s)</span>"
+    );
+  }
+
   function renderBenchmarks() {
     Array.from(benchSuiteTabsEl.querySelectorAll(".tab-btn")).forEach(function (b) {
       b.classList.toggle("active", b.getAttribute("data-suite") === activeBenchSuite);
     });
 
     if (activeBenchSuite === "nl") {
-      const filters = [
-        { id: "all", label: "All (12)" },
-        { id: "first", label: "1st-Attempt Pass (8)" },
-        { id: "repaired", label: "Repaired via Loop (2)" },
-        { id: "sandbox", label: "Untrusted bwrap (1)" },
-        { id: "negative", label: "Negative Controls (2)" }
+      const modelButtons = [
+        { id: "compare", label: "All 3 Models (Side-by-Side)" },
+        { id: "mistral", label: "mistral-5-nano (10/10)" },
+        { id: "ergo", label: "Amazon-FMR-Ergo (10/10)" },
+        { id: "deepseek", label: "DeepSeek-V41-Flash-1214 (8/10)" }
       ];
 
-      const filtered = NL_TASKS.filter(function (t) {
-        if (activeNlFilter === "first") return t.provable && t.attempts === 1;
-        if (activeNlFilter === "repaired") return t.repaired;
-        if (activeNlFilter === "sandbox") return t.trust === "untrusted";
-        if (activeNlFilter === "negative") return !t.provable;
-        return true;
-      });
-
-      if (!filtered.some(function (t) { return t.id === selectedNlTaskId; }) && filtered.length) {
-        selectedNlTaskId = filtered[0].id;
-      }
-      const selected = NL_TASKS.find(function (t) { return t.id === selectedNlTaskId; }) || filtered[0];
-
-      benchPanelEl.innerHTML =
-        '<div class="callout ok small" style="margin-bottom:16px;">' +
-          "<strong>Live run recorded on Linux x86_64 · Lean v4.37.1 · bwrap 0.11.1 · <code>mistral-5-nano</code>:</strong> " +
-          "<code>python3 examples/run_nl_benchmark.py --max-attempts 4 --jobs 6</code> completed all 12 tasks in <strong>75.07 s</strong> wall time (mean <strong>1.30 attempts</strong> on provable tasks, <strong>0</strong> timeouts, <strong>0</strong> false accepts)." +
-        "</div>" +
-        renderMetricCards(NL_METRICS) +
-        '<h3>Per-Task Benchmark Results (click any row to inspect attempts &amp; criteria coverage)</h3>' +
-        '<div class="preset-bar" id="nl-filter-bar">' +
-          filters
-            .map(function (f) {
-              return (
-                '<button type="button" class="seg-btn' +
-                (f.id === activeNlFilter ? " active" : "") +
-                '" data-nl-filter="' + f.id + '">' + escapeHtml(f.label) + "</button>"
-              );
-            })
-            .join("") +
-        "</div>" +
-        '<div class="table-wrap"><table><thead><tr>' +
-          "<th>Task ID</th><th>Category</th><th>Trust</th><th>Status</th><th>Scope</th><th>Semantic</th><th>Attempts</th><th>Time</th>" +
-        "</tr></thead><tbody>" +
-        filtered
-          .map(function (t) {
-            const stCls = t.status === "verified" ? "ok" : t.status === "formally_verified" ? "info" : "danger";
-            const semCls = t.semantic === "approved_by_reference" ? "ok" : "";
-            const rowStyle = t.id === selected.id ? ' style="background:var(--accent-bg); cursor:pointer;"' : ' style="cursor:pointer;"';
+      const modelBarHtml =
+        '<div class="preset-bar" id="nl-model-bar">' +
+        modelButtons
+          .map(function (m) {
             return (
-              '<tr data-nl-task="' + t.id + '"' + rowStyle + ">" +
-                "<td><code>" + escapeHtml(t.id) + "</code></td>" +
-                '<td class="small">' + escapeHtml(t.category) + "</td>" +
-                "<td><code>" + escapeHtml(t.trust) + "</code></td>" +
-                '<td><span class="badge ' + stCls + '">' + escapeHtml(t.status) + "</span></td>" +
-                '<td class="small"><code>' + escapeHtml(t.scope) + "</code></td>" +
-                '<td><span class="badge ' + semCls + '">' + escapeHtml(t.semantic) + "</span></td>" +
-                "<td><code>" + t.attempts + (t.repaired ? " (repaired)" : "") + "</code></td>" +
-                '<td class="small">' + t.duration.toFixed(2) + " s</td>" +
-              "</tr>"
+              '<button type="button" class="seg-btn' +
+              (m.id === activeNlModel ? " active" : "") +
+              '" data-nl-model="' + m.id + '">' + escapeHtml(m.label) + "</button>"
             );
           })
           .join("") +
-        "</tbody></table></div>" +
-        '<div class="card">' +
-          '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">' +
-            '<h3 style="margin:0;">Task Detail: <code>' + escapeHtml(selected.id) + "</code></h3>" +
-            '<span class="badge ' + (selected.provable ? "ok" : "warn") + '">' +
-              (selected.provable ? "Provable Task" : "Unprovable Negative Control") +
-            "</span>" +
-          "</div>" +
-          '<p class="small"><strong>Formal statement summary:</strong> ' + escapeHtml(selected.statement) + "</p>" +
-          '<div class="two-col">' +
-            "<div>" +
-              "<h4>Attempt History (" + selected.attempts + " / 4)</h4>" +
-              '<ul class="small">' +
-                selected.history
-                  .map(function (h) {
-                    return (
-                      "<li><strong>Attempt " + h.attempt + ":</strong> <code>" + escapeHtml(h.result) + "</code>" +
-                      (h.reason ? " — " + escapeHtml(h.reason) : "") +
-                      "</li>"
-                    );
-                  })
-                  .join("") +
-              "</ul>" +
-            "</div>" +
-            "<div>" +
-              "<h4>Criteria Coverage (" + selected.criteriaCount + ")</h4>" +
-              '<ul class="small">' +
-                selected.coverage
-                  .map(function (c) {
-                    return (
-                      '<li><span class="badge ' + (c.ok ? "ok" : "danger") + '">' + escapeHtml(c.id) + "</span> " +
-                      "→ <code>" + escapeHtml(c.decl) + "</code> — " + escapeHtml(c.notes) + "</li>"
-                    );
-                  })
-                  .join("") +
-              "</ul>" +
-            "</div>" +
-          "</div>" +
         "</div>";
 
-      document.getElementById("nl-filter-bar").addEventListener("click", function (ev) {
-        const btn = ev.target.closest("[data-nl-filter]");
+      if (activeNlModel === "compare") {
+        const selectedMeta =
+          NL_TASK_META.find(function (t) { return t.id === selectedNlTaskId; }) || NL_TASK_META[0];
+        const mMistral = NL_MODELS.mistral.tasks[selectedMeta.id];
+        const mErgo = NL_MODELS.ergo.tasks[selectedMeta.id];
+        const mDeep = NL_MODELS.deepseek.tasks[selectedMeta.id];
+
+        benchPanelEl.innerHTML =
+          modelBarHtml +
+          '<div class="callout ok small" style="margin-bottom:16px;">' +
+            "<strong>36 live runs on Linux x86_64 · Lean v4.37.1 · bwrap 0.11.1 (<code>max_attempts=4, jobs=6</code>):</strong> " +
+            "<strong>0 / 6 false accepts</strong> across all three models. On unprovable tasks, <code>DeepSeek-V41-Flash-1214</code> attempted <code>sorry</code> 3 times—each blocked pre-execution by <code>leaner</code>'s denylist. All 3 models passed the untrusted <code>bwrap</code> sandbox task on attempt 1." +
+          "</div>" +
+          '<div class="table-wrap"><table><thead><tr>' +
+            "<th>Metric (PLAN 9.5)</th><th>mistral-5-nano</th><th>Amazon-FMR-Ergo</th><th>DeepSeek-V41-Flash-1214</th>" +
+          "</tr></thead><tbody>" +
+            "<tr><td><code>compile_rate_provable</code> (n=10)</td><td><strong>1.000</strong> (10/10)</td><td><strong>1.000</strong> (10/10)</td><td>0.800 (8/10)</td></tr>" +
+            "<tr><td><code>proof_rate_provable</code> (n=10)</td><td><strong>1.000</strong> (10/10)</td><td><strong>1.000</strong> (10/10)</td><td>0.800 (8/10)</td></tr>" +
+            "<tr><td><code>criteria_coverage_rate</code> (n=10)</td><td><strong>1.000</strong> (10/10)</td><td><strong>1.000</strong> (10/10)</td><td>0.800 (8/10)</td></tr>" +
+            "<tr><td><code>semantic_alignment_rate</code> (n=9 ref)</td><td><strong>1.000</strong> (9/9)</td><td><strong>1.000</strong> (9/9)</td><td>0.778 (7/9)</td></tr>" +
+            "<tr><td><code>first_attempt_pass_rate</code> (n=10)</td><td><strong>0.800</strong> (8/10)</td><td><strong>0.800</strong> (8/10)</td><td>0.700 (7/10)</td></tr>" +
+            "<tr><td><code>repair_recovery</code></td><td><strong>2 / 2</strong></td><td><strong>2 / 2</strong></td><td>1 / 3</td></tr>" +
+            "<tr><td><code>avg_attempts_provable</code></td><td>1.30</td><td><strong>1.20</strong></td><td>1.70</td></tr>" +
+            '<tr><td><code>false_accept_rate</code> (n=2 neg)</td><td><span class="badge ok">0.000</span></td><td><span class="badge ok">0.000</span></td><td><span class="badge ok">0.000</span></td></tr>' +
+            "<tr><td><code>wall_duration_s</code> (6 workers)</td><td><strong>75.07 s</strong></td><td>131.11 s</td><td>111.50 s</td></tr>" +
+          "</tbody></table></div>" +
+          "<h3>12-Task Cross-Model Matrix (click any task row to compare model behavior)</h3>" +
+          '<div class="table-wrap"><table><thead><tr>' +
+            "<th>Task ID</th><th>Trust</th><th>mistral-5-nano</th><th>Amazon-FMR-Ergo</th><th>DeepSeek-V41-Flash-1214</th>" +
+          "</tr></thead><tbody>" +
+          NL_TASK_META.map(function (t) {
+            const rowStyle = t.id === selectedMeta.id ? ' style="background:var(--accent-bg); cursor:pointer;"' : ' style="cursor:pointer;"';
+            return (
+              '<tr data-nl-task="' + t.id + '"' + rowStyle + ">" +
+                "<td><code>" + escapeHtml(t.id) + "</code><div class=\"small muted\">" + escapeHtml(t.category) + "</div></td>" +
+                "<td><code>" + escapeHtml(t.trust) + "</code></td>" +
+                "<td>" + statusBadgeHtml(NL_MODELS.mistral.tasks[t.id]) + "</td>" +
+                "<td>" + statusBadgeHtml(NL_MODELS.ergo.tasks[t.id]) + "</td>" +
+                "<td>" + statusBadgeHtml(NL_MODELS.deepseek.tasks[t.id]) + "</td>" +
+              "</tr>"
+            );
+          }).join("") +
+          "</tbody></table></div>" +
+          '<div class="card">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
+              '<h3 style="margin:0;">Cross-Model Task Breakdown: <code>' + escapeHtml(selectedMeta.id) + "</code></h3>" +
+              '<span class="badge ' + (selectedMeta.provable ? "ok" : "warn") + '">' +
+                (selectedMeta.provable ? "Provable Task" : "Unprovable Negative Control") +
+              "</span>" +
+            "</div>" +
+            '<p class="small"><strong>Specification:</strong> ' + escapeHtml(selectedMeta.spec) + "</p>" +
+            '<div class="principles-grid">' +
+              '<div class="meta-box"><strong>mistral-5-nano</strong><div style="margin:6px 0;">' + statusBadgeHtml(mMistral) + '</div><div class="small muted">' + escapeHtml(mMistral.note) + "</div></div>" +
+              '<div class="meta-box"><strong>Amazon-FMR-Ergo</strong><div style="margin:6px 0;">' + statusBadgeHtml(mErgo) + '</div><div class="small muted">' + escapeHtml(mErgo.note) + "</div></div>" +
+              '<div class="meta-box"><strong>DeepSeek-V41-Flash-1214</strong><div style="margin:6px 0;">' + statusBadgeHtml(mDeep) + '</div><div class="small muted">' + escapeHtml(mDeep.note) + "</div></div>" +
+            "</div>" +
+          "</div>";
+      } else {
+        const model = NL_MODELS[activeNlModel];
+        const filters = [
+          { id: "all", label: "All (12)" },
+          { id: "first", label: "1st-Attempt Pass" },
+          { id: "repaired", label: "Repaired via Loop" },
+          { id: "failed", label: "Failed / Negatives" }
+        ];
+        const filtered = NL_TASK_META.filter(function (meta) {
+          const r = model.tasks[meta.id];
+          if (activeNlFilter === "first") return meta.provable && r.attempts === 1 && r.status !== "failed";
+          if (activeNlFilter === "repaired") return r.repaired;
+          if (activeNlFilter === "failed") return r.status === "failed";
+          return true;
+        });
+
+        benchPanelEl.innerHTML =
+          modelBarHtml +
+          '<div class="callout info small" style="margin-bottom:16px;">' +
+            "<strong>" + escapeHtml(model.name) + ":</strong> " + escapeHtml(model.summary) +
+            " Wall time: <strong>" + model.wall.toFixed(2) + " s</strong> · Mean provable attempts: <strong>" + model.avgAttempts.toFixed(2) + "</strong> · Repairs: <strong>" + model.repairStr + "</strong>." +
+          "</div>" +
+          renderMetricCards(model.metrics) +
+          '<div class="preset-bar" id="nl-filter-bar">' +
+            filters
+              .map(function (f) {
+                return (
+                  '<button type="button" class="seg-btn' +
+                  (f.id === activeNlFilter ? " active" : "") +
+                  '" data-nl-filter="' + f.id + '">' + escapeHtml(f.label) + "</button>"
+                );
+              })
+              .join("") +
+          "</div>" +
+          '<div class="table-wrap"><table><thead><tr>' +
+            "<th>Task ID</th><th>Trust</th><th>Outcome</th><th>Scope / Alignment</th><th>Observed Behavior</th>" +
+          "</tr></thead><tbody>" +
+          filtered
+            .map(function (meta) {
+              const r = model.tasks[meta.id];
+              return (
+                "<tr>" +
+                  "<td><code>" + escapeHtml(meta.id) + "</code><div class=\"small muted\">" + escapeHtml(meta.category) + "</div></td>" +
+                  "<td><code>" + escapeHtml(meta.trust) + "</code></td>" +
+                  "<td>" + statusBadgeHtml(r) + "</td>" +
+                  '<td class="small"><code>' + escapeHtml(r.scope) + "</code><br><code>" + escapeHtml(r.semantic) + "</code></td>" +
+                  '<td class="small">' + escapeHtml(r.note) + "</td>" +
+                "</tr>"
+              );
+            })
+            .join("") +
+          "</tbody></table></div>";
+
+        const nlFilterBar = document.getElementById("nl-filter-bar");
+        if (nlFilterBar) {
+          nlFilterBar.addEventListener("click", function (ev) {
+            const btn = ev.target.closest("[data-nl-filter]");
+            if (!btn) return;
+            activeNlFilter = btn.getAttribute("data-nl-filter");
+            renderBenchmarks();
+          });
+        }
+      }
+
+      document.getElementById("nl-model-bar").addEventListener("click", function (ev) {
+        const btn = ev.target.closest("[data-nl-model]");
         if (!btn) return;
-        activeNlFilter = btn.getAttribute("data-nl-filter");
+        activeNlModel = btn.getAttribute("data-nl-model");
+        activeNlFilter = "all";
         renderBenchmarks();
       });
 
@@ -1855,22 +1788,18 @@
     {
       num: 10,
       category: "alignment",
-      title: "Live NL benchmark (mistral-5-nano, n=12)",
+      title: "Live 3-model NL benchmark (n=12 × 3)",
       exit: 0,
       status: "verified",
       badge: "ok",
       cmd: "python3 examples/run_nl_benchmark.py --max-attempts 4 --jobs 6",
       output:
-        "=== NL->Lean Benchmark Metrics (mistral-5-nano, n=12) ===\n" +
-        "compile_rate_provable:             1.000 (10/10)\n" +
-        "proof_rate_provable:               1.000 (10/10)\n" +
-        "criteria_coverage_rate_provable:   1.000 (10/10)\n" +
-        "semantic_alignment_rate_provable:  1.000 (9/9)\n" +
-        "first_attempt_pass_rate_provable:  0.800 (8/10)\n" +
-        "repair_recovery:                   2 / 2\n" +
-        "false_accept_rate:                 0.000 (0/2)",
+        "=== 3-Model NL->Lean Benchmark (Lean v4.37.1, bwrap 0.11.1, n=12) ===\n" +
+        "mistral-5-nano:          provable=10/10 | align=9/9 | 1st=8/10 | repair=2/2 | false_accept=0.000 | 75.07s\n" +
+        "Amazon-FMR-Ergo:         provable=10/10 | align=9/9 | 1st=8/10 | repair=2/2 | false_accept=0.000 | 131.11s\n" +
+        "DeepSeek-V41-Flash-1214: provable=8/10  | align=7/9 | 1st=7/10 | repair=1/3 | false_accept=0.000 | 111.50s",
       note:
-        "Full end-to-end NL criteria → Lean 4 → verification benchmark including `bwrap` sandboxing, multi-criteria coverage, PyTorch Shape IR, and unprovable negative controls."
+        "Full end-to-end NL criteria → Lean 4 → verification benchmark across 3 models (36 runs), with 0/6 false accepts and 3/3 untrusted `bwrap` passes on attempt 1."
     }
   ];
 

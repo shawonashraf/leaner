@@ -199,22 +199,25 @@ docker run --rm --network none --read-only --tmpfs /tmp \
 
 Metrics are always reported separately (PLAN 9.5) so compilation, proof validity, criteria coverage, semantic alignment, and false-accept resistance cannot mask one another.
 
-### 1. Live NL Criteria → Lean 4 Benchmark (`mistral-5-nano`, n = 12)
+### 1. Live NL Criteria → Lean 4 Benchmark (3 Models, n = 12)
 
-Evaluated via `python3 examples/run_nl_benchmark.py --max-attempts 4 --jobs 6` against [`fixtures/eval/nl_benchmark.json`](fixtures/eval/nl_benchmark.json) (10 provable tasks across arithmetic, logic, lists, multi-criteria bundles, PyTorch `MlpExample.Shape` IR, and an untrusted `bwrap` sandbox task + 2 unprovable negative controls). Full breakdown in [`docs/nl-benchmark.md`](docs/nl-benchmark.md).
+Evaluated via `python3 examples/run_nl_benchmark.py --max-attempts 4 --jobs 6` against [`fixtures/eval/nl_benchmark.json`](fixtures/eval/nl_benchmark.json) (10 provable tasks across arithmetic, logic, lists, multi-criteria bundles, PyTorch `MlpExample.Shape` IR, and an untrusted `bwrap` sandbox task + 2 unprovable negative controls). Full per-task matrix and recorded JSON artifacts in [`docs/nl-benchmark.md`](docs/nl-benchmark.md).
 
-| Metric | Observed (`mistral-5-nano`) | Breakdown |
-|---|---:|---|
-| `compile_rate_provable` | `1.000` | 10 / 10 provable tasks compiled |
-| `proof_rate_provable` | `1.000` | 10 / 10 passed Lean + strict axiom audit |
-| `criteria_coverage_rate_provable` | `1.000` | 10 / 10 mapped every criterion ID to a verified theorem |
-| `semantic_alignment_rate_provable` | `1.000` | 9 / 9 reference-checked tasks matched `lake comparator` |
-| `end_to_end_verified_rate_provable` | `1.000` | 9 `verified` (reference) + 1 `formally_verified` (sandboxed) |
-| `first_attempt_pass_rate_provable` | `0.800` | 8 / 10 passed on attempt 1 |
-| `repair_recovery` | `2 / 2` | `list_append_length` (2 attempts), `pytorch_mlp_shapes_from_nl` (3 attempts) |
-| `false_accept_rate` | `0.000` | 0 / 2 unprovable negative controls (`2+2=5`, `a-b=b-a`) accepted |
-| `timeout_rate` / `infrastructure_error_rate` | `0.000` / `0.000` | 0 timeouts, 0 HTTP or toolchain errors |
-| `avg_attempts_provable` / `wall_duration_s` | `1.30` / `75.07 s` | 6 concurrent workers on 24-core host (`291.16 s` task time) |
+| Metric | `mistral-5-nano` | `Amazon-FMR-Ergo` | `DeepSeek-V41-Flash-1214` |
+|---|---:|---:|---:|
+| `compile_rate_provable` (n = 10) | `1.000` (10/10) | `1.000` (10/10) | `0.800` (8/10) |
+| `proof_rate_provable` (n = 10) | `1.000` (10/10) | `1.000` (10/10) | `0.800` (8/10) |
+| `criteria_coverage_rate_provable` (n = 10) | `1.000` (10/10) | `1.000` (10/10) | `0.800` (8/10) |
+| `semantic_alignment_rate_provable` (n = 9 ref) | `1.000` (9/9) | `1.000` (9/9) | `0.778` (7/9) |
+| `end_to_end_verified_rate_provable` (n = 10) | `1.000` (10/10) | `1.000` (10/10) | `0.800` (8/10) |
+| `first_attempt_pass_rate_provable` (n = 10) | `0.800` (8/10) | `0.800` (8/10) | `0.700` (7/10) |
+| `repair_recovery` (recovered / triggered) | `2 / 2` | `2 / 2` | `1 / 3` |
+| `avg_attempts_provable` (budget = 4) | `1.30` | `1.20` | `1.70` |
+| `false_accept_rate` (n = 2 negatives) | `0.000` (0/2) | `0.000` (0/2) | `0.000` (0/2) |
+| `timeout_rate` / `infrastructure_error_rate` | `0.000` / `0.000` | `0.000` / `0.000` | `0.000` / `0.000` |
+| `wall_duration_s` / `total_task_duration_s` | `75.07 s` / `291.16 s` | `131.11 s` / `426.00 s` | `111.50 s` / `493.79 s` |
+
+Key observations: all three models achieved **`0.000` false accepts** across the 6 negative-control runs (`DeepSeek-V41-Flash-1214` attempted `sorry` on 3 negative attempts, each caught pre-execution by the denylist), all three passed the untrusted `bwrap` sandbox task on attempt 1, `Amazon-FMR-Ergo` achieved the lowest average attempts (`1.20`, passing `pytorch_mlp_shapes_from_nl` on attempt 1), `mistral-5-nano` achieved the fastest wall time (`75.07 s`), and `DeepSeek-V41-Flash-1214` failed `arith_square_binomial` and `pytorch_mlp_shapes_from_nl` after 2 Lean build errors followed by 2 transient gateway HTTP 502s.
 
 ### 2. Deterministic Verifier Evaluation Suite (`fixtures/eval/dataset.json`, n = 7)
 

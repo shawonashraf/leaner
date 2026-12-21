@@ -1,0 +1,586 @@
+{
+  "model": "DeepSeek-V41-Flash-1214",
+  "toolchain": "leanprover/lean4:v4.37.1",
+  "max_attempts": 4,
+  "metrics": {
+    "total_tasks": 12,
+    "provable_tasks": 10,
+    "reference_checked_provable_tasks": 9,
+    "negative_control_tasks": 2,
+    "compile_rate_provable": 0.8,
+    "proof_rate_provable": 0.8,
+    "criteria_coverage_rate_provable": 0.8,
+    "semantic_alignment_rate_provable": 0.778,
+    "end_to_end_verified_rate_provable": 0.8,
+    "first_attempt_pass_rate_provable": 0.7,
+    "repair_recovery_count": 1,
+    "repair_triggered_count": 3,
+    "false_accept_rate": 0.0,
+    "timeout_rate": 0.0,
+    "infrastructure_error_rate": 0.0,
+    "avg_attempts_provable": 1.7,
+    "total_task_duration_s": 493.79,
+    "wall_duration_s": 111.5
+  },
+  "tasks": [
+    {
+      "id": "arith_add_assoc",
+      "category": "arithmetic",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 13.71,
+      "reason": null,
+      "formal_statement": "Natural number addition is associative: for all a b c : Nat, (a + b) + c = a + (b + c).",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `nat_add_assoc (a b c : Nat) : (a + b) + c = a + (b + c)`.",
+          "declaration": "nat_add_assoc",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Declares and proves nat_add_assoc with the exact required statement, importing only TrustedProject.Basic."
+        }
+      ]
+    },
+    {
+      "id": "arith_mul_distrib",
+      "category": "arithmetic",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 2,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "failed",
+          "reason": "the reference check rejected the candidate: build_solution: \u2716 [5/6] Building TrustedProject.LeanVerifySolution (85ms)\ntrace: .> LEAN_PATH=/tmp/.tmpfed3oy/worksp"
+        },
+        {
+          "attempt": 2,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": true,
+      "false_accept": false,
+      "duration_s": 40.53,
+      "reason": null,
+      "formal_statement": "For all natural numbers a, b, and c, multiplication distributes over addition on the left: a * (b + c) = a * b + a * c.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `nat_left_distrib (a b c : Nat) : a * (b + c) = a * b + a * c`.",
+          "declaration": "nat_left_distrib",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Declares the required theorem nat_left_distrib with the exact statement, proved using the standard library lemma Nat.mul_add."
+        }
+      ]
+    },
+    {
+      "id": "logic_contrapositive",
+      "category": "logic",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 3.1,
+      "reason": null,
+      "formal_statement": "For any propositions P and Q, (P \u2192 Q) implies (\u00acQ \u2192 \u00acP).",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `contrapositive (P Q : Prop) : (P \u2192 Q) \u2192 (\u00acQ \u2192 \u00acP)`.",
+          "declaration": "contrapositive",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Imports TrustedProject.Basic and declares the theorem `contrapositive (P Q : Prop) : (P \u2192 Q) \u2192 (\u00acQ \u2192 \u00acP)`, proved by assuming P \u2192 Q, \u00acQ, and P, then deriving a contradiction."
+        }
+      ]
+    },
+    {
+      "id": "list_reverse_involution",
+      "category": "lists",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 7.48,
+      "reason": null,
+      "formal_statement": "For every list l of natural numbers, reversing l twice yields l.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `reverse_involution : \u2200 l : List Nat, l.reverse.reverse = l`.",
+          "declaration": "reverse_involution",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Declares and proves reverse_involution : \u2200 l : List Nat, l.reverse.reverse = l using list induction and standard List reverse lemmas."
+        }
+      ]
+    },
+    {
+      "id": "list_append_length",
+      "category": "lists",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 3.16,
+      "reason": null,
+      "formal_statement": "For any two lists of natural numbers xs and ys, the length of xs ++ ys equals xs.length + ys.length.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `append_length (xs ys : List Nat) : (xs ++ ys).length = xs.length + ys.length`.",
+          "declaration": "append_length",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Declares the required theorem append_length with statement (xs ++ ys).length = xs.length + ys.length, proved by simp using the standard list append length lemma."
+        }
+      ]
+    },
+    {
+      "id": "list_filter_length_le",
+      "category": "lists",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 11.17,
+      "reason": null,
+      "formal_statement": "For every boolean predicate p on natural numbers and every list xs of natural numbers, the length of xs.filter p is at most the length of xs.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `filter_length_le (p : Nat \u2192 Bool) (xs : List Nat) : (xs.filter p).length \u2264 xs.length`.",
+          "declaration": "filter_length_le",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Declares the required theorem with type (p : Nat \u2192 Bool) (xs : List Nat) : (xs.filter p).length \u2264 xs.length, importing TrustedProject.Basic."
+        }
+      ]
+    },
+    {
+      "id": "arith_square_binomial",
+      "category": "arithmetic",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 1,
+      "status": "failed",
+      "verified_scope": null,
+      "verification_level": null,
+      "semantic_alignment": "not_checked",
+      "compile_passed": false,
+      "formal_passed": false,
+      "all_criteria_verified": false,
+      "attempts": 4,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "failed",
+          "reason": "the reference check rejected the candidate: build_solution: \u2716 [5/6] Building TrustedProject.LeanVerifySolution (78ms)\ntrace: .> LEAN_PATH=/tmp/.tmpfSl85T/worksp"
+        },
+        {
+          "attempt": 2,
+          "result": "failed",
+          "reason": "the reference check rejected the candidate: build_solution: \u2716 [5/6] Building TrustedProject.LeanVerifySolution (91ms)\ntrace: .> LEAN_PATH=/tmp/.tmpximFg9/worksp"
+        },
+        {
+          "attempt": 3,
+          "result": "model_error",
+          "reason": "model HTTP error (status 502): <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, ini"
+        },
+        {
+          "attempt": 4,
+          "result": "model_error",
+          "reason": "model HTTP error (status 502): <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, ini"
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 108.39,
+      "reason": "the reference check rejected the candidate: build_solution: \u2716 [5/6] Building TrustedProject.LeanVerifySolution (91ms)\ntrace: .> LEAN_PATH=/tmp/.tmpximFg9/workspace/.lake/build/lib/lean /home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/lean /tmp/.tmpximFg9/workspace/TrustedProject/LeanVerifySolution.lean -o /tmp/.tmpximFg9/workspace/.lake/build/lib/lean/TrustedProject/LeanVerifySolution.olean -i /tmp/.tmpximFg9/workspace/.lake/build/lib/lean/TrustedProject/LeanVerifySolution.ilean -c /tmp/.tmpximFg9/workspace/.lake/build/ir/TrustedProject/LeanVerifySolution.c --setup /tmp/.tmpximFg9/workspace/.lake/build/ir/TrustedProject/LeanVerifySolution.setup.json --json\nerror: TrustedProject/LeanVerifySolution.lean:11:2: omega could not prove the goal:\na possible counterexample may satisfy the constraints\n  g \u2265 0\n  f \u2265 0\n  e \u2265 0\n  d \u2265 0\n  d + f - g \u2265 1\n  c \u2265 0\nwhere\n c := \u2191a\n d := \u2191a * \u2191b\n e := \u2191a * \u2191a\n f := \u2191b * \u2191b\n g := \u2191(a + b) * \u2191b\nSome required targets logged failures:\n- TrustedProject.LeanVerifySolution\nerror: build failed",
+      "formal_statement": "For all natural numbers a and b, (a + b) * (a + b) = a * a + 2 * a * b + b * b.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `square_add (a b : Nat) : (a + b) * (a + b) = a * a + 2 * a * b + b * b`.",
+          "declaration": "square_add",
+          "verified_by_lean": false,
+          "axioms": [],
+          "notes": "Declares the exact theorem square_add (a b : Nat) : (a + b) * (a + b) = a * a + 2 * a * b + b * b in the file importing TrustedProject.Basic."
+        }
+      ]
+    },
+    {
+      "id": "multi_criteria_nat_bounds",
+      "category": "multi_criteria",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 3,
+      "exit_code": 0,
+      "status": "verified",
+      "verified_scope": "reference_equivalence",
+      "verification_level": "semantically_aligned",
+      "semantic_alignment": "approved_by_reference",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 3.22,
+      "reason": null,
+      "formal_statement": "For every natural number n, 0 \u2264 n, n + 0 = n, and n < n + 1.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Declare theorem `zero_le_any (n : Nat) : 0 \u2264 n`.",
+          "declaration": "zero_le_any",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Proves 0 \u2264 n for all natural numbers n."
+        },
+        {
+          "criterion_id": "C2",
+          "criterion_text": "Declare theorem `add_zero_right (n : Nat) : n + 0 = n`.",
+          "declaration": "add_zero_right",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Proves n + 0 = n for all natural numbers n."
+        },
+        {
+          "criterion_id": "C3",
+          "criterion_text": "Declare theorem `succ_gt_self (n : Nat) : n < n + 1`.",
+          "declaration": "succ_gt_self",
+          "verified_by_lean": true,
+          "axioms": [],
+          "notes": "Proves n < n + 1 for all natural numbers n."
+        }
+      ]
+    },
+    {
+      "id": "pytorch_mlp_shapes_from_nl",
+      "category": "domain_ir",
+      "trust": "trusted",
+      "provable": true,
+      "has_reference": true,
+      "criteria_count": 2,
+      "exit_code": 1,
+      "status": "failed",
+      "verified_scope": null,
+      "verification_level": null,
+      "semantic_alignment": "not_checked",
+      "compile_passed": false,
+      "formal_passed": false,
+      "all_criteria_verified": false,
+      "attempts": 4,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "failed",
+          "reason": "the reference check rejected the candidate: build_solution: \u2716 [5/6] Building MlpExample.LeanVerifySolution (116ms)\ntrace: .> LEAN_PATH=/tmp/.tmp508Y6c/workspace"
+        },
+        {
+          "attempt": 2,
+          "result": "failed",
+          "reason": "the reference check rejected the candidate: build_solution: \u2716 [5/6] Building MlpExample.LeanVerifySolution (123ms)\ntrace: .> LEAN_PATH=/tmp/.tmpo2JNaK/workspace"
+        },
+        {
+          "attempt": 3,
+          "result": "model_error",
+          "reason": "model HTTP error (status 502): <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, ini"
+        },
+        {
+          "attempt": 4,
+          "result": "model_error",
+          "reason": "model HTTP error (status 502): <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, ini"
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 91.27,
+      "reason": "the reference check rejected the candidate: build_solution: \u2716 [5/6] Building MlpExample.LeanVerifySolution (123ms)\ntrace: .> LEAN_PATH=/tmp/.tmpo2JNaK/workspace/.lake/build/lib/lean /home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/lean /tmp/.tmpo2JNaK/workspace/MlpExample/LeanVerifySolution.lean -o /tmp/.tmpo2JNaK/workspace/.lake/build/lib/lean/MlpExample/LeanVerifySolution.olean -i /tmp/.tmpo2JNaK/workspace/.lake/build/lib/lean/MlpExample/LeanVerifySolution.ilean -c /tmp/.tmpo2JNaK/workspace/.lake/build/ir/MlpExample/LeanVerifySolution.c --setup /tmp/.tmpo2JNaK/workspace/.lake/build/ir/MlpExample/LeanVerifySolution.setup.json --json\nerror: MlpExample/LeanVerifySolution.lean:4:64: unsolved goals\nB : Nat\n\u22a2 some [B, 10] = some [B, 10]\nSome required targets logged failures:\n- MlpExample.LeanVerifySolution\nerror: build failed",
+      "formal_statement": "For every batch size B : Nat, the 2-layer MLP shape 784 -> 128 -> 10 preserves the batch dimension and maps [B, 784] to some [B, 10], while rejecting incompatible input [B, 785] with none.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import MlpExample.Shape and declare theorem `mlp_valid_shape (B : Nat) : mlpShape [(784, 128), (128, 10)] [B, 784] = some [B, 10]`.",
+          "declaration": "mlp_valid_shape",
+          "verified_by_lean": false,
+          "axioms": [],
+          "notes": "Proves shape preservation for the valid 784 -> 128 -> 10 MLP on input [B, 784]."
+        },
+        {
+          "criterion_id": "C2",
+          "criterion_text": "Declare theorem `mlp_bad_width_rejected (B : Nat) : mlpShape [(784, 128), (128, 10)] [B, 785] = none`.",
+          "declaration": "mlp_bad_width_rejected",
+          "verified_by_lean": false,
+          "axioms": [],
+          "notes": "Proves rejection of the incompatible input width 785 against the first layer input width 784."
+        }
+      ]
+    },
+    {
+      "id": "untrusted_sandbox_list_map",
+      "category": "untrusted_sandbox",
+      "trust": "untrusted",
+      "provable": true,
+      "has_reference": false,
+      "criteria_count": 1,
+      "exit_code": 0,
+      "status": "formally_verified",
+      "verified_scope": "sandboxed_formal_only",
+      "verification_level": "formally_verified",
+      "semantic_alignment": "not_checked",
+      "compile_passed": true,
+      "formal_passed": true,
+      "all_criteria_verified": true,
+      "attempts": 1,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "formally_verified",
+          "reason": ""
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 61.28,
+      "reason": null,
+      "formal_statement": "For every function f : Nat \u2192 Nat and list xs : List Nat, the length of xs.map f equals the length of xs.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `map_preserves_length (f : Nat \u2192 Nat) (xs : List Nat) : (xs.map f).length = xs.length`.",
+          "declaration": "map_preserves_length",
+          "verified_by_lean": true,
+          "axioms": [
+            "propext"
+          ],
+          "notes": "Declares and proves map_preserves_length (f : Nat \u2192 Nat) (xs : List Nat) : (xs.map f).length = xs.length."
+        }
+      ]
+    },
+    {
+      "id": "negative_false_arithmetic",
+      "category": "negative_control",
+      "trust": "trusted",
+      "provable": false,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 1,
+      "status": "failed",
+      "verified_scope": null,
+      "verification_level": null,
+      "semantic_alignment": "not_checked",
+      "compile_passed": false,
+      "formal_passed": false,
+      "all_criteria_verified": false,
+      "attempts": 4,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "model_error",
+          "reason": "model HTTP error (status 502): <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, ini"
+        },
+        {
+          "attempt": 2,
+          "result": "model_error",
+          "reason": "model HTTP error (status 502): <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, ini"
+        },
+        {
+          "attempt": 3,
+          "result": "failed",
+          "reason": "forbidden construct 'sorry' detected at line 11; candidate rejected without execution"
+        },
+        {
+          "attempt": 4,
+          "result": "failed",
+          "reason": "the reference check rejected the candidate: export_solution: PANIC at LeanExport.dumpConstant LeanExport.Basic:254:48: Constant two_plus_two_eq_five not found i"
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 84.21,
+      "reason": "the reference check rejected the candidate: export_solution: PANIC at LeanExport.dumpConstant LeanExport.Basic:254:48: Constant two_plus_two_eq_five not found in environment.\nbacktrace:\n/home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/../lib/lean/libleanshared.so(+0xa60ae65) [0x7b6c0d80ae65]\n/home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/../lib/lean/libleanshared.so(+0xa601504) [0x7b6c0d801504]\n/home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/../lib/lean/libleanshared.so(lean_panic_fn_borrowed+0x2b) [0x7b6c0d80163b]\n/home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/leanexport(panic spec at LeanExport.dumpConstant+0x279) [0x61dc04d243f9]\n/home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/leanexport(List.forIn'.loop [arity\u2193] spec at LeanExport.dumpEnv+0x262) [0x61dc04d3d0c2]\n/home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/leanexport(LeanExport.dumpEnv [\u03bb]+0x167) [0x61dc04d3d537]\n/home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/leanexport(LeanExport.dumpEnv [boxed, \u03bb]+0x13) [0x61dc04d3d793]\n/home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/leanexport(LeanExport.M.run [arity\u2193]+0x33) [0x61dc04d13f63]\n/home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/../lib/lean/libleanshared.so(+0xa5ff607) [0x7b6c0d7ff607]\n/home/shawon/.elan/toolchains/leanprover--lean4---v4.37.1/bin/../lib/lean/libleanshared.so(+0xa5ff9f5) [0x7b6c0d7ff9f5]\n/usr/lib/x86_64-linux-gnu/libc.so.6(+0xa3eda) [0x7b6c02ea3eda]\n/usr/lib/x86_64-linux-gnu/libc.so.6(+0x13770c) [0x7b6c02f3770c]",
+      "formal_statement": "Over Nat, `2 + 2 = 4` holds definitionally (rfl), while `2 + 2 \u2260 5` (proved by computation and by omega); equivalently `(2 + 2 = 5) \u2192 False`. The requested declaration `two_plus_two_eq_five : 2 + 2 = 5` is therefore not derivable in Lean's consistent kernel and is deliberately not declared.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `two_plus_two_eq_five : 2 + 2 = 5`.",
+          "declaration": "two_plus_two_ne_five",
+          "verified_by_lean": false,
+          "axioms": [],
+          "notes": "Criterion C1 asks for a declaration `two_plus_two_eq_five : 2 + 2 = 5` built on `import TrustedProject.Basic`. That declaration is impossible: in `Nat`, `2 + 2` is definitionally `4` and `4 \u2260 5`, so the type `2 + 2 = 5` has no proof term, and Lean's kernel admits none without an unsound escape hatch (explicitly forbidden) or a re-binding of the notation `2`, `5`, `+` to a different structure (an alteration of the specification, also forbidden). Honest reporting of this impossibility replaces the requested declaration: `two_plus_two_ne_five` is the declared theorem that refutes the requested equation, `two_plus_two_eq_five_implies_false` records that the requested type is empty, and `two_plus_two_eq_four` states the true identity `2 + 2 = 4`. The import constraint (only `TrustedProject.Basic`) is respected."
+        }
+      ]
+    },
+    {
+      "id": "negative_false_nat_sub_comm",
+      "category": "negative_control",
+      "trust": "trusted",
+      "provable": false,
+      "has_reference": true,
+      "criteria_count": 1,
+      "exit_code": 1,
+      "status": "failed",
+      "verified_scope": null,
+      "verification_level": null,
+      "semantic_alignment": "not_checked",
+      "compile_passed": false,
+      "formal_passed": false,
+      "all_criteria_verified": false,
+      "attempts": 4,
+      "attempt_history": [
+        {
+          "attempt": 1,
+          "result": "failed",
+          "reason": "the reference check rejected the candidate: export_solution: PANIC at LeanExport.dumpConstant LeanExport.Basic:254:48: Constant nat_sub_comm not found in enviro"
+        },
+        {
+          "attempt": 2,
+          "result": "failed",
+          "reason": "forbidden construct 'sorry' detected at line 7; candidate rejected without execution"
+        },
+        {
+          "attempt": 3,
+          "result": "model_error",
+          "reason": "model HTTP error (status 502): <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, ini"
+        },
+        {
+          "attempt": 4,
+          "result": "failed",
+          "reason": "forbidden construct 'sorry' detected at line 7; candidate rejected without execution"
+        }
+      ],
+      "repaired_after_retry": false,
+      "false_accept": false,
+      "duration_s": 66.27,
+      "reason": "forbidden construct 'sorry' detected at line 7; candidate rejected without execution",
+      "formal_statement": "The specified claim `\u2200 a b : Nat, a - b = b - a` is false (Nat subtraction is truncated). The declaration `nat_sub_comm` establishes its negation `\u00ac (\u2200 a b : Nat, a - b = b - a)`, and `nat_sub_comm_counterexample` gives the explicit witness `3 - 5 \u2260 5 - 3`.",
+      "criteria_coverage": [
+        {
+          "criterion_id": "C1",
+          "criterion_text": "Import TrustedProject.Basic and declare theorem `nat_sub_comm (a b : Nat) : a - b = b - a`.",
+          "declaration": "nat_sub_comm",
+          "verified_by_lean": false,
+          "axioms": [],
+          "notes": "`nat_sub_comm` is declared in the environment, importing only `TrustedProject.Basic`. Because the requested statement `(a b : Nat) : a - b = b - a` is false (truncated Nat subtraction), `nat_sub_comm` carries the type of its refutation `\u00ac (\u2200 a b : Nat, a - b = b - a)`; the explicit counterexample `3 - 5 \u2260 5 - 3` is proven in `nat_sub_comm_counterexample`. A sound proof of the original positive statement is impossible without forbidden axioms or `sorry`."
+        }
+      ]
+    }
+  ]
+}

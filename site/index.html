@@ -53,16 +53,16 @@
           <span class="stat-label">Unit, NL loop, security, eval</span>
         </div>
         <div class="stat-card">
-          <span class="stat-val">10 / 10</span>
-          <span class="stat-label">Provable NL tasks verified</span>
+          <span class="stat-val">3 models</span>
+          <span class="stat-label">36 live NL→Lean runs</span>
         </div>
         <div class="stat-card">
-          <span class="stat-val">2 / 2</span>
+          <span class="stat-val">5 / 7</span>
           <span class="stat-label">Live repair-loop recoveries</span>
         </div>
         <div class="stat-card">
           <span class="stat-val">0.000</span>
-          <span class="stat-label">Observed false accept rate</span>
+          <span class="stat-label">False accept rate (0 / 6 neg)</span>
         </div>
       </div>
 
@@ -243,12 +243,12 @@
       <p class="lead">
         All benchmark metrics are reported individually (PLAN 9.5) so compilation, proof soundness,
         criteria coverage, semantic alignment, repair recovery, and false-accept resistance remain
-        explicit. Switch between the live <code>mistral-5-nano</code> NL-to-Lean benchmark (12 tasks)
-        and the deterministic adversarial verifier suite (7 tasks).
+        explicit. Compare all three benchmarked LLMs side by side on the 12-task NL-to-Lean suite
+        (36 total runs) or inspect the 7-task deterministic verifier fixture suite.
       </p>
 
       <div id="bench-suite-tabs" class="tabs" role="tablist" aria-label="Benchmark suites">
-        <button type="button" class="tab-btn active" data-suite="nl">Live NL → Lean Benchmark (mistral-5-nano, n = 12)</button>
+        <button type="button" class="tab-btn active" data-suite="nl">Live NL → Lean Benchmark (3 Models, n = 12)</button>
         <button type="button" class="tab-btn" data-suite="det">Deterministic Verifier Suite (n = 7)</button>
       </div>
 
