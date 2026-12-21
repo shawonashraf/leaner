@@ -60,6 +60,12 @@ leaner formalize-and-check --project /path/to/project \
 # disposable copy of the project (the caller's project is never modified)
 leaner formalize-and-check --project /path/to/project \
   --spec spec.txt --candidate candidate.lean --trust untrusted --json
+
+# Deterministic result cache (PLAN 6.6): repeated identical runs are
+# served from cache; any input change (project, manifest, toolchain,
+# candidate, spec, policy) invalidates. Model-driven runs are never cached.
+leaner check-project --project /path/to/project --trust trusted \
+  --cache-dir /tmp/leaner-cache --json
 ```
 
 `--json` emits exactly one JSON report object on stdout; human progress goes
@@ -230,13 +236,38 @@ Notes:
   candidates fail closed.
 - Linux x86_64, Lean v4.37.1 only; other toolchains are untested.
 
+## Evaluation dataset (PLAN Phase 6 / 9.5)
+
+`fixtures/eval/dataset.json` pairs natural-language specs with trusted
+reference statements, candidates, and expected formal/semantic labels.
+`cargo test --test eval_tests -- --nocapture` runs every task through the
+real pipeline and prints the PLAN 9.5 metrics **separately** (never a
+single accuracy number). Observed on the pinned toolchain:
+
+| Metric | Value |
+|---|---|
+| compile_rate | 0.571 |
+| proof_rate | 0.286 |
+| semantic_alignment_rate | 0.500 |
+| end_to_end_rate | 0.143 |
+| false_accept_rate | 0.000 |
+| timeout_rate / infrastructure_error_rate | 0.000 / 0.000 |
+
+The weakened-statement task keeps semantic alignment below 1 and drives
+the false accept rate to zero, per the Phase 6 acceptance criterion.
+
 ## Development
 
 ```text
-cargo test        # 91 tests: unit, integration, end-to-end, security
+cargo test        # 113 tests: unit, integration, end-to-end, security, eval
 cargo clippy --all-targets
 cargo fmt
 ```
+
+CI (`.github/workflows/ci.yml`) runs fmt, clippy `-D warnings`, and the
+full suite on Ubuntu with the pinned Lean v4.37.1 toolchain and
+bubblewrap; sandbox-dependent tests skip cleanly when a working bwrap is
+unavailable.
 
 Tests are written before the implementation in each phase. Lean integration
 tests stage fixtures into temporary directories and skip with a clear
