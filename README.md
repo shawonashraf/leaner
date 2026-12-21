@@ -71,6 +71,12 @@ leaner check-project --project /path/to/project --trust trusted \
   --cache-dir /tmp/leaner-cache --json
 ```
 
+Additional `formalize-and-check` flags: `--criteria <file>` (JSON criteria
+list, included in the model prompt and recorded in the request), repeatable `--allowed-import <module>`
+(restricts candidate imports; unrestricted when omitted — configure this in
+strict deployments), and `--output-dir <dir>` (artifact destination).
+Run `leaner <subcommand> --help` for the full flag list.
+
 `--json` emits exactly one JSON report object on stdout; human progress goes
 to stderr. Generated candidates are written to a temporary directory (or
 `--output-dir`), never into the project.

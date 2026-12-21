@@ -43,7 +43,13 @@ Toolchain pins: Rust stable, Lean `leanprover/lean4:v4.37.1` via elan,
 ## Repository layout
 
 ```text
+PLAN.md          authoritative product plan (phases, contracts, policies)
+README.md        user-facing overview, usage, trust model, limitations
+AGENTS.md        this file
+LICENSE          MIT
+.github/workflows/ci.yml   fmt + clippy -D warnings + full test suite
 src/
+  lib.rs         module wiring
   main.rs        CLI entry, exit codes, cache wrapper
   cli.rs         clap subcommands and flags
   request.rs     versioned request contract + validation (no execution)
@@ -63,12 +69,18 @@ src/
   model.rs       ModelAdapter trait + scripted FakeModel
   cache.rs       deterministic result cache (PLAN 6.6)
   hash.rs        sha256 helpers
-tests/           one file per area; Lean tests stage fixtures into temp
-                 dirs and skip with a message when tools are unavailable
+tests/           one file per area: request, cli, contract, diagnostics,
+                 audit, runner, candidate, end_to_end, formalize, reference,
+                 security, untrusted_candidate, cache, hardening (fuzz +
+                 reproducibility), eval (dataset metrics), example
+                 (pytorch_mlp end-to-end). Lean tests stage fixtures into
+                 temp dirs and skip with a message when tools are unavailable
 fixtures/        Lake projects and candidate files (malicious fixtures
-                 must only ever run inside the validated sandbox)
-examples/        runnable examples (pytorch_mlp)
-docs/            probe evidence and example runs with real outputs
+                 must only ever run inside the validated sandbox);
+                 fixtures/eval/dataset.json is the evaluation dataset
+examples/        runnable examples (pytorch_mlp: static AST shape
+                 extraction + Lean shape IR + candidate/reference flows)
+docs/            probe evidence and example runs with real captured outputs
 ```
 
 ## Hard rules for changes
@@ -91,6 +103,18 @@ docs/            probe evidence and example runs with real outputs
   on the host during setup.
 - **Paths**: `workspace::discover` canonicalizes the project root; keep it
   that way — relative roots previously caused silent elaboration skips.
+- **Docs show real evidence.** Example runs in `docs/` must be captured
+  from actual commands (command, exit code, report fields) — never invented
+  or idealized output.
+- **Eval metrics stay separate.** `fixtures/eval/dataset.json` tasks report
+  compile/proof/semantic/end-to-end/false-accept rates individually
+  (PLAN 9.5); never collapse them into one accuracy number.
+- **Example extractors stay static.** `examples/pytorch_mlp/extract_shapes.py`
+  parses the Python AST only and must never execute the model code;
+  unsupported constructs exit nonzero rather than guessing.
+- **Cache discipline.** Only deterministic runs are cached; model-driven
+  runs are never cached, and any input change (project, manifest, toolchain,
+  candidate, spec, policy) must invalidate the entry.
 - **Commits**: descriptive message explaining the what/why and the
   observed gate (command, exit code, test counts), plus the trailer:
 
