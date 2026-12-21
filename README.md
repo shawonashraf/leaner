@@ -1,237 +1,177 @@
 # leaner
 
-A small, auditable command-line instrument for the verification of Lean 4
-projects and model-proposed candidates (package and binary: `leaner`).
-Project website: <https://shawonashraf.github.io/leaner/>.
+An auditable Rust command-line verifier for Lean 4 Lake projects and model-proposed candidates. Every verdict is emitted as a structured JSON report accompanied by the exact subprocess, diagnostic, and axiom evidence supporting it.
+
+- **Website & interactive explorer:** <https://shawonashraf.github.io/leaner/>
+- **License:** [MIT](LICENSE)
+
+---
 
 ## Overview
 
-leaner occupies a deliberately narrow position between two failure modes that
-recurs in automated verification. The first is the *delegation of judgement*:
-a language model asserts that a proof is correct, and the assertion is
-accepted on the model's authority. The second is the *conflation of distinct
-claims*: that a program compiles, that its theorems are actually proved, and
-that a formalization faithfully captures an informal requirement are three
-different propositions, and any report that collapses them into a single
-boolean is worse than no report at all.
+Automated formal verification commonly fails in two ways:
 
-Against both failure modes, the program adheres to three principles.
+1. **Delegated judgement:** a language model asserts that a proof is valid, and downstream tooling accepts that claim without independent verification.
+2. **Collapsed verdicts:** distinct claims—that a project compiles, that its theorems are proved without unsound axioms, and that a formal statement matches an informal requirement—are merged into a single boolean.
 
-**Lean is the judge; any model is only a proposer.** A proof is never
-reported as verified because a model says so. Verification requires acceptance
-by the Lean toolchain together with the configured axiom audit; the model's
-contribution is confined to proposing candidate code.
+`leaner` addresses both failure modes through three design invariants:
 
-**Compilation is not semantic alignment.** A candidate can compile and still
-be an unfaithful translation of the natural-language request. Formal
-verification and natural-language conformance are therefore reported as
-separate results, and semantic alignment is never claimed automatically — see
-[Limitations](#limitations).
+- **Lean is the judge; models only propose.** A proof is accepted only when the Lean toolchain elaborates it cleanly and the runner-controlled axiom audit passes. Language models are restricted to proposing candidate code.
+- **Compilation is not semantic alignment.** A candidate may compile and pass kernel checks while proving a weaker or unrelated statement. Formal verification and natural-language conformance are therefore recorded in separate report fields, and semantic alignment is never inferred automatically.
+- **Untrusted code is an execution boundary.** Lake build files, Lean macros, initializers, and generated candidates can execute arbitrary code during elaboration. All projects and candidates default to `untrusted` mode and are never elaborated on the host unless the caller explicitly selects `trusted` mode.
 
-**Untrusted code is an execution boundary.** Lake configuration, Lean macros,
-initializers, and generated candidates can all execute code during
-elaboration. The program therefore treats every project and every candidate
-as untrusted unless the caller explicitly establishes otherwise, and never
-elaborates untrusted code on the host machine.
+The implementation follows [`PLAN.md`](PLAN.md) across test-first phases (Phase 0 probes through Phase 7 hardening). Supporting documentation includes the Phase 0 toolchain and sandbox probes ([`docs/phase0-probes.md`](docs/phase0-probes.md)), ten captured CLI runs ([`docs/example-runs.md`](docs/example-runs.md)), a static PyTorch MLP shape-verification walkthrough ([`docs/pytorch-mlp-example.md`](docs/pytorch-mlp-example.md)), and repository agent guidelines ([`AGENTS.md`](AGENTS.md)).
 
-The program is implemented according to [`PLAN.md`](PLAN.md), in test-first
-phases (Phase 0 probes → Phase 7). The evidence base accompanying the
-implementation comprises the Phase 0 probe record
-([`docs/phase0-probes.md`](docs/phase0-probes.md)), ten real example runs
-with captured output ([`docs/example-runs.md`](docs/example-runs.md)), and a
-worked PyTorch workload ([`docs/pytorch-mlp-example.md`](docs/pytorch-mlp-example.md)).
-Guidance for coding agents working in the repository lives in
-[`AGENTS.md`](AGENTS.md). The project is released under the
-[MIT License](LICENSE).
+---
 
 ## Prerequisites
 
-The program requires a Rust stable toolchain with cargo;
-[elan](https://github.com/leanprover/elan) managing the project's pinned Lean
-toolchain (developed and tested against `leanprover/lean4:v4.37.1`, with
-`lake` and `lean` on `PATH`); and, for untrusted mode, `bwrap` (bubblewrap),
-which the sandbox employed by `lake check` requires.
+- **Rust (stable)** with `cargo`
+- **[elan](https://github.com/leanprover/elan)** managing the pinned Lean 4 toolchain (developed and tested with `leanprover/lean4:v4.37.1`, with `lake` and `lean` on `PATH`)
+- **`bwrap` (bubblewrap)** on Linux x86_64 for `untrusted` mode and `lake comparator` sandboxing
+
+---
 
 ## Usage
 
-leaner exposes two operations. `check-project` examines an existing Lake
-project under an explicit policy and scope. `formalize-and-check` additionally
-solicits candidate Lean code — from a file, or from a model adapter — and
-subjects it to the same deterministic checks, reporting formal and semantic
-results separately. The following invocations illustrate the principal
-configurations.
+`leaner` provides two subcommands:
 
-```text
-# Trusted project: build + per-module JSON diagnostics (build-only scope)
-leaner check-project --project /path/to/project --trust trusted --json
+- `check-project` verifies an existing Lake project under an explicit trust mode and scope.
+- `formalize-and-check` evaluates candidate Lean code—supplied via `--candidate` or proposed by a model adapter—using deterministic checks and reports formal and semantic verdicts separately.
 
-# Untrusted project: sandboxed build + kernel replay via lake check (bwrap)
-# Requires a pre-existing lake-manifest.json (dependency resolution must
-# happen in a separate controlled setup step, never on the host).
+When `--json` is passed, `leaner` writes exactly one JSON report object to `stdout` and sends progress messages to `stderr`. Generated candidate modules are written to a temporary directory or `--output-dir`, never inside the target project directory.
+
+### Common Invocations
+
+```bash
+# 1. Untrusted project (default): sandboxed build + kernel replay via `lake check`
+#    Requires a pre-existing `lake-manifest.json` and working `bwrap`.
 leaner check-project --project /path/to/project --json
 
-# Check one candidate file against a trusted project (denylist + Lean
-# elaboration + runner-owned #print axioms audit)
+# 2. Trusted project: host `lake build` + per-module JSON diagnostics (`build_only` scope)
+leaner check-project --project /path/to/project --trust trusted --json
+
+# 3. Direct candidate check (trusted project): denylist + elaboration + runner-owned axiom audit
 leaner formalize-and-check --project /path/to/project \
   --spec spec.txt --candidate candidate.lean --trust trusted --json
 
-# Bounded model repair loop with the scripted fake adapter
+# 4. Untrusted candidate check: executed only inside `bwrap` on a disposable copy of the project
 leaner formalize-and-check --project /path/to/project \
-  --spec spec.txt --model fake --model-script responses.json \
-  --trust trusted --json
+  --spec spec.txt --candidate candidate.lean --trust untrusted --json
 
-# Semantic alignment against a trusted reference statement (lake comparator;
-# the candidate's build runs inside its bwrap sandbox)
+# 5. Semantic alignment against a trusted reference (`lake comparator`; candidate build sandboxed)
 leaner formalize-and-check --project /path/to/project \
   --spec spec.txt --candidate solution.lean --reference reference.lean \
   --trust trusted --json
 
-# Caller-asserted human approval record (upgrades a formal pass to verified)
+# 6. Caller-asserted human approval (upgrades a formal pass to `verified`; never rescues a failure)
 leaner formalize-and-check --project /path/to/project \
   --spec spec.txt --candidate candidate.lean \
   --human-approval "reviewer=alice ticket=SEC-123" --trust trusted --json
 
-# Untrusted candidate: checked only inside the bwrap sandbox, on a
-# disposable copy of the project (the caller's project is never modified)
+# 7. Bounded model repair loop with the scripted fake adapter
 leaner formalize-and-check --project /path/to/project \
-  --spec spec.txt --candidate candidate.lean --trust untrusted --json
+  --spec spec.txt --model fake --model-script responses.json \
+  --trust trusted --json
 
-# Deterministic result cache (PLAN 6.6): repeated identical runs are
-# served from cache; any input change (project, manifest, toolchain,
-# candidate, spec, policy) invalidates. Model-driven runs are never cached.
+# 8. Deterministic result cache (invalidated on any input or policy change)
 leaner check-project --project /path/to/project --trust trusted \
   --cache-dir /tmp/leaner-cache --json
 ```
 
-Three further flags complete the interface. `--criteria <file>` supplies a
-JSON criteria list, which is included in the model prompt and recorded in the
-request. `--allowed-import <module>` is repeatable and restricts the imports a
-candidate may use; when omitted, imports are unrestricted, so strict
-deployments should configure it explicitly. `--output-dir <dir>` selects the
-artifact destination. The full flag list is available via
-`leaner <subcommand> --help`.
+### CLI Options Reference
 
-When `--json` is passed, exactly one JSON report object is emitted on stdout,
-and human progress is directed to stderr so that the two streams cannot
-interfere. Generated candidates are written to a temporary directory (or to
-`--output-dir`), never into the project itself.
-
-## Statuses and exit codes
-
-The report contract refuses to collapse heterogeneous claims into one
-boolean. Every report carries a `status`, a `verified_scope`, and an
-independent `semantic_alignment` field, so that a reader can always
-reconstruct precisely what was and was not established.
-
-| Status | Meaning | Exit |
+| Flag | Subcommands | Description |
 |---|---|---|
-| `verified` | All requested checks passed under the declared scope | 0 |
-| `formally_verified` | Lean accepted the declarations and the axiom audit passed; semantic alignment not approved | 0 |
-| `failed` | Lean rejected a candidate, the build failed, or the axiom audit failed | 1 |
-| `ambiguous` / `unsupported` / `unverified` | Request outside the implemented subset, missing prerequisite, or verdict unknown (e.g. timeout) | 3 |
-| `error` | Infrastructure, model, configuration, or I/O failure | 4 |
-| (sandbox unavailable) | Required isolation missing; named in the report | 5 |
-| (invalid input) | CLI or request schema validation failure | 2 |
+| `--project <dir>` | Both | Path to the Lean 4 Lake project (must contain `lean-toolchain` and `lakefile.toml` or `lakefile.lean`). |
+| `--trust <mode>` | Both | `untrusted` (default), `trusted`, or `auto` (behaves identically to `untrusted`). |
+| `--cache-dir <dir>` | Both | Directory for the deterministic result cache. Model-driven runs and transient failures are never cached. |
+| `--json` | Both | Emit a single JSON report object on `stdout`. |
+| `--spec <file>` | `formalize-and-check` | Path to the natural-language specification text file. |
+| `--criteria <file>` | `formalize-and-check` | Optional JSON file containing structured acceptance criteria (`[{"id": ..., "text": ...}]`). |
+| `--candidate <file>` | `formalize-and-check` | Check a candidate `.lean` file directly instead of invoking a model adapter. |
+| `--model <name>` | `formalize-and-check` | Model adapter name (default: `fake`). |
+| `--model-script <file>` | `formalize-and-check` | JSON array of scripted responses for `--model fake`. |
+| `--allowed-import <mod>` | `formalize-and-check` | Repeatable import whitelist. If omitted, imports are unrestricted; configure explicitly in strict deployments. |
+| `--reference <file>` | `formalize-and-check` | Trusted reference statements (challenge) for semantic equivalence checking via `lake comparator` (`trusted` mode only). |
+| `--human-approval <token>` | `formalize-and-check` | Caller-asserted human approval record (e.g. `"reviewer=alice ticket=SEC-123"`). |
+| `--output-dir <dir>` | `formalize-and-check` | Directory for generated candidate audit modules (defaults to the system temporary directory). |
 
-The `verified_scope` field takes one of six values — `build_only`,
-`formal_only`, `sandboxed_project_check`, `sandboxed_formal_only`,
-`reference_equivalence`, `human_approved` — and the `semantic_alignment`
-field one of four: `not_checked`, `approved_by_reference`,
-`rejected_by_reference`, `approved_by_human`. The disciplinary force of this
-separation is straightforward: a build-only pass never claims theorem-level
-verification, and a formal pass never claims natural-language conformance.
+Run `leaner <subcommand> --help` for the complete CLI help text.
 
-## Semantic alignment (Phase 6)
+---
 
-Two mechanisms exist by which a formal result may be elevated to a semantic
-claim, and both are deliberately external to the program's own judgement.
+## Report Contract: Verdicts, Scopes, and Exit Codes
 
-The first is **reference-based alignment**. The `--reference <file>` flag
-supplies trusted reference statements — the challenge — and `lake comparator`
-establishes that every named candidate theorem proves the *same statement* as
-the reference, uses no axiom outside the permitted list, and is accepted by
-the kernel, with the candidate's build executed inside its bwrap sandbox. On
-acceptance the report records `verified` with
-`semantic_alignment: approved_by_reference`; a candidate that compiles but
-weakens the statement is recorded as `rejected_by_reference` (this behaviour
-is verified by test). Two caveats deserve emphasis. The comparator proves
-equivalence to the reference *as written down*, not that the reference
-captures the intended meaning; and because the comparator assumes a trusted
-project configuration, this flow is available in trusted mode only.
+Every report separates `status`, `verified_scope`, `verification_level`, and `semantic_alignment` so downstream automation can inspect exactly what was checked.
 
-The second is **human approval**. The `--human-approval <token>` flag records
-a caller-asserted approval (for example, "reviewer=alice ticket=SEC-123")
-and upgrades a formal pass to `verified`. It never rescues a formal failure.
-The program cannot verify the reviewer's judgement; the record is evidence of
-a human decision made outside the program, and a model-generated token must
-never be accepted as one.
+### Statuses and Exit Codes
 
-## Trust modes
+| Status | Meaning | Exit Code |
+|---|---|---|
+| `verified` | All requested checks passed under the declared scope | `0` |
+| `formally_verified` | Lean accepted the declarations and the axiom audit passed; semantic alignment was not approved | `0` |
+| `failed` | Build failed, Lean rejected the candidate, axiom audit failed, or reference comparison rejected the statement | `1` |
+| *(invalid input)* | CLI argument error or request schema validation failure | `2` |
+| `ambiguous` / `unsupported` / `unverified` | Request outside the supported subset, missing prerequisite (e.g. missing `lake-manifest.json`), or unknown verdict (e.g. timeout) | `3` |
+| `error` | Infrastructure, model adapter, configuration, or I/O failure | `4` |
+| *(sandbox unavailable)* | Required `bwrap` or `lake check` isolation is unavailable; named in the report | `5` |
 
-The trust model distinguishes three modes, distinguished by what the caller
-is willing to assert about the code under examination.
+### Scope and Alignment Taxonomy
 
-In `untrusted` mode — the default — project code is never built or
-elaborated on the host. `check-project` runs `lake check`, which builds
-inside a bwrap sandbox (read-only root, tmpfs over home directories, cleared
-environment, `--unshare-all` network isolation, `--die-with-parent`) and then
-replays the export through the Lean kernel under a standard-axiom check. The
-`--inadvisably-no-sandbox` fallback is never passed. The mode requires a
-`lake-manifest.json` and bwrap; when either is missing the request is refused
-with the missing capability named (exit 3 or 5).
+- **`verified_scope`:** `build_only`, `formal_only`, `sandboxed_project_check`, `sandboxed_formal_only`, `reference_equivalence`, `human_approved`.
+- **`semantic_alignment`:** `not_checked`, `approved_by_reference`, `rejected_by_reference`, `approved_by_human`.
 
-In `trusted` mode the caller explicitly approves host execution of project
-code. Subprocesses nevertheless receive a scrubbed environment (PATH/HOME
-only), their own process group, wall-clock timeouts that kill the whole
-group, and capped output capture. The precise locus of execution deserves
-careful statement: the project always runs on the host in this mode, and a
-`--candidate` file also runs on the host *unless* `--reference` is given —
-with `--reference`, the candidate is checked by `lake comparator`, whose
-solution build runs inside its bwrap sandbox, so the candidate never touches
-the host. "Host" here means whatever machine `leaner` itself runs on; see
-[Keeping the host unaffected](#keeping-the-host-unaffected-recommended-docker-sbx-sandbox)
-for running the whole tool inside a Docker sandbox.
+A `build_only` pass never claims theorem-level verification, and a `formal_only` pass never claims natural-language conformance.
 
-In `auto` mode the behaviour is identical to `untrusted`; the mode never
-falls back to host execution when sandboxing is unavailable.
+---
 
-These claims are not merely asserted. They are validated against malicious
-fixtures (see `tests/security_tests.rs`): an `initialize` block that wrote a
-host marker under plain `lake build` wrote nothing under the sandboxed path,
-and a malicious `lakefile.lean` was never evaluated on the host.
+## Semantic Alignment
 
-## Keeping the host unaffected (recommended: Docker `sbx` sandbox)
+Two external mechanisms can upgrade a formal result to a semantic claim:
 
-The trust modes above describe where code runs *relative to the machine
-`leaner` runs on*. In `trusted` mode that machine's project files, home
-directory, and network are reachable by the project and (without
-`--reference`) by the candidate. Should the real host need to remain
-unaffected even for trusted-mode runs, the remedy is to run `leaner` itself
-inside a Docker sandbox; "host" execution then occurs inside the container
-rather than on one's machine.
+1. **Reference-based alignment (`--reference <file>`):** The caller supplies trusted reference theorem statements (the challenge). `lake comparator` verifies—with the candidate build running inside its `bwrap` sandbox—that every named candidate theorem proves the exact statement in the reference, uses only permitted axioms, and passes kernel checking. On acceptance, the report records `status: verified`, `verified_scope: reference_equivalence`, and `semantic_alignment: approved_by_reference`. A candidate that compiles but weakens the statement fails with `semantic_alignment: rejected_by_reference`. Two constraints apply: comparator equivalence proves agreement with the reference *as written*, not with informal intent, and this flow requires `--trust trusted` because `lake comparator` assumes a trusted project configuration.
+2. **Human approval (`--human-approval <token>`):** Records a caller-asserted review decision (for example, `"reviewer=alice ticket=SEC-123"`) and upgrades `formally_verified` to `verified` (`verified_scope: human_approved`, `semantic_alignment: approved_by_human`). It never overrides a formal failure. `leaner` cannot validate the reviewer's judgement, and model-generated text must never be supplied as an approval token.
 
-The recommended instrument is Docker's [`sbx` CLI](https://docs.docker.com/sandboxes-cli/),
-which provides microVM-isolated sandboxes for coding agents. The command
-shapes below are illustrative; consult `sbx --help` and the linked
-documentation for the conventions of one's version.
+---
 
-```text
-# 1. Create a sandbox around the project (host files stay outside)
+## Trust Model and Sandboxing
+
+| Trust Mode | Project Execution | Candidate Execution | Prerequisites |
+|---|---|---|---|
+| `untrusted` *(default)* | Sandboxed via `lake check` (`bwrap`) | Sandboxed via `lake check` on a disposable copy | `lake-manifest.json` + working `bwrap` |
+| `auto` | Identical to `untrusted` (never falls back to host) | Identical to `untrusted` | `lake-manifest.json` + working `bwrap` |
+| `trusted` | Host (scrubbed env, process-group timeout, output caps) | Host without `--reference`; sandboxed via `lake comparator` with `--reference` | Explicit `--trust trusted` flag |
+
+- **`untrusted` mode:** Project code is never built or elaborated on the host. `lake check` builds inside a `bwrap` sandbox (read-only root filesystem, tmpfs over home directories, cleared environment, `--unshare-all` network isolation, `--die-with-parent`) and replays the export through the Lean kernel under a standard-axiom check. The `--inadvisably-no-sandbox` flag is never passed. If `lake-manifest.json` or `bwrap` is unavailable, execution is refused (exit `3` or `5`).
+- **`trusted` mode:** Explicitly authorizes host execution of project code. Subprocesses still run with a scrubbed environment (`PATH` and `HOME` only), isolated process groups, wall-clock timeouts that terminate the entire process group, and capped stdout/stderr capture.
+- **Validated containment:** `tests/security_tests.rs` and `tests/untrusted_candidate_tests.rs` verify containment against malicious fixtures: an `initialize` block that writes a host marker under plain `lake build` writes nothing under `lake check`, a malicious `lakefile.lean` is never evaluated on the host, and two-sided probes confirm that secret reads and local network connections succeed on the host while failing inside the sandbox.
+
+### Isolating the Host Machine with Docker (`sbx` or Plain Docker)
+
+In `--trust trusted` mode, "host" means the machine executing `leaner`. To keep your workstation unaffected even during trusted runs, run `leaner` itself inside a disposable container or microVM.
+
+**Option A: Docker `sbx` CLI (microVM-isolated sandbox)**
+
+The commands below illustrate the workflow; verify exact flags against `sbx --help` and the [Docker Sandboxes CLI documentation](https://docs.docker.com/sandboxes-cli/):
+
+```bash
+# 1. Create an isolated sandbox around the project
 sbx create --name leaner-sbx /path/to/project
 
-# 2. Run the verifier inside the sandbox; even --trust trusted is contained
+# 2. Run leaner inside the sandbox (even --trust trusted remains contained)
 sbx exec leaner-sbx leaner check-project \
   --project /path/to/project --trust trusted --json
 
-# 3. Inspect results, then remove the sandbox
+# 3. Inspect sandboxes and remove when finished
 sbx ls
 ```
 
-An equivalent configuration can be expressed in plain Docker (the flags
-follow standard Docker semantics; the image must contain Rust, elan, the
-pinned Lean toolchain, and `leaner`):
+**Option B: Plain Docker**
 
-```text
+Using a disposable image containing Rust, elan, the pinned Lean toolchain, and `leaner`:
+
+```bash
 docker run --rm \
   --network none \
   --read-only \
@@ -246,114 +186,79 @@ docker run --rm \
     --trust trusted --output-dir /out --json
 ```
 
-Three observations govern the use of either configuration. The project
-should be mounted read-only, with a separate writable volume for output,
-passed via `--output-dir` so that reports land there. `--network none`
-implements the plan's no-network-during-verification policy, which in turn
-presupposes that dependency resolution has already occurred (the
-`lake-manifest.json` prerequisite). And the built-in untrusted mode requires
-`bwrap` *inside* the container (unprivileged user namespaces); where that is
-unavailable, running `--trust trusted` inside a disposable container is
-preferable to running untrusted mode on the real host. In all cases the
-container should be treated as disposable: no credentials, no SSH keys, no
-Docker socket mount.
+Mount the project read-only, direct reports and artifacts to a separate `--output-dir` volume, keep `--network none` (assuming dependencies are already resolved in `lake-manifest.json`), and never mount credentials, SSH keys, or the Docker socket. Where unprivileged user namespaces (`bwrap`) are unavailable inside a container, running `--trust trusted` inside a disposable container is safer than running directly on the host.
 
-## Candidate policy (strict mode)
+---
 
-Generated code is held to a strict policy before anything executes. A
-denylist rejects `sorry`, `admit`, `axiom`, `native_decide`,
-`decide +native`, `bv_decide`, `run_tac`, `initialize`, `unsafe`, `partial`,
-`extern`, `implemented_by`, `debug.skipKernelTC`, and `trustEvalAsAxioms`.
-Candidate declarations are wrapped in the runner-owned
-`LeanVerifyCandidate` namespace, and the runner appends `#print axioms` for
-every declared theorem; the model never controls the audit commands. The
-axiom policy admits only `propext`, `Classical.choice`, and `Quot.sound`:
-`sorryAx`, custom axioms, and native-evaluation axioms all fail, and a
-missing axiom report for a declared theorem constitutes a failure rather
-than a silent pass.
+## Candidate Policy (Strict Mode)
+
+Every candidate passes through static policy checks before Lean executes:
+
+1. **Pre-execution denylist (15 constructs):** Rejects `sorry`, `admit`, `axiom`, `native_decide`, `decide +native`, `bv_decide`, `run_tac`, `initialize`, `unsafe`, `partial`, `extern`, `implemented_by`, `debug.skipKernelTC`, `trustEvalAsAxioms`, and `skipKernelTC`.
+2. **Import allowlist:** When `--allowed-import` is configured, candidates importing any unlisted module are rejected prior to execution (applies to direct, untrusted, and reference-comparator flows).
+3. **Runner-owned audit wrapping:** Candidate declarations are wrapped in the runner-owned `LeanVerifyCandidate` namespace, and `leaner` appends `#print axioms LeanVerifyCandidate.<name>` for every declared theorem or lemma. Models never control the audit commands.
+4. **Axiom policy:** By default, only the three standard Lean axioms are permitted: `propext`, `Classical.choice`, and `Quot.sound`. Any occurrence of `sorryAx`, custom axioms, or native-evaluation axioms fails the check. Every declared theorem must produce an observed axiom report; missing reports fail closed in both trusted and untrusted modes.
+
+---
+
+## Result Caching
+
+When `--cache-dir <dir>` is set, deterministic direct runs (`check-project` and `--candidate` runs) are keyed by a SHA-256 digest covering:
+
+- Project source files (`lean-toolchain`, lakefile, and all discovered `.lean` modules)
+- `lake-manifest.json`
+- Toolchain identifier
+- Full policy configuration (mode, trust, allowed imports, forbidden constructs, allowed axioms, required declarations, reference statement, human approval token, and criteria)
+- Candidate source and specification text
+
+Changing any input or policy field invalidates the cache entry. Model-driven runs and transient outcomes (`error`, timeouts/`unverified`, and sandbox-unavailable exit `5`) are never cached.
+
+---
 
 ## Limitations
 
-Several limitations bound what the program's reports can honestly claim, and
-they are stated here so that no reader must infer them.
+- **Trusted mode executes on the host:** Without `--reference`, a `--candidate` file runs on the host in `--trust trusted` mode. Use `--trust untrusted` or wrap `leaner` in a disposable container to protect the host.
+- **Semantic alignment is never automatic:** Without `--reference` or `--human-approval`, `semantic_alignment` stays `not_checked` and the highest status for a candidate is `formally_verified` (`verified_scope: formal_only`).
+- **The denylist is defense in depth, not a security boundary:** Imported modules and Lean macros can hide side effects that lexical scanning cannot detect. (Tests verify that a denylist-evading `#eval` file-write candidate is contained only by the `bwrap` sandbox.)
+- **Untrusted mode scope:** Model-driven repair loops are not implemented in untrusted mode (pass `--candidate` instead), and `--reference` checks are refused in untrusted mode because `lake comparator` assumes a trusted project configuration.
+- **Syntactic declaration extraction:** Theorem and lemma extraction is intentionally conservative and fails closed on ambiguous syntax.
+- **Platform and toolchain target:** Developed and tested on Linux x86_64 with `leanprover/lean4:v4.37.1`; other platforms and Lean versions are untested.
 
-**Trusted mode executes on the host machine.** Without `--reference`, a
-`--candidate` file runs on the host (the caller asserts it is trusted); with
-`--reference` the candidate is sandboxed by `lake comparator`. To keep the
-real host unaffected regardless, run `leaner` itself in a Docker sandbox —
-see [Keeping the host unaffected](#keeping-the-host-unaffected-recommended-docker-sbx-sandbox).
+---
 
-**Semantic alignment is not automatic.** Without `--reference` or
-`--human-approval`, `semantic_alignment` is `not_checked` and the best
-achievable status for a generated candidate is `formally_verified` with
-`verified_scope: formal_only`. Reference equivalence covers the statement as
-written down; human approval is caller-asserted.
+## Evaluation Dataset
 
-The denylist is defense in depth, not a security boundary; imported code and
-macros can hide behavior a text scan does not reveal (a `#eval` marker-write
-candidate that evades the denylist is contained only by the sandbox —
-verified by test). Untrusted model-driven formalization (a repair loop
-inside the sandbox) is not implemented; untrusted mode accepts `--candidate`
-files only, and untrusted reference checks are refused because
-`lake comparator` assumes a trusted project configuration. Declaration
-extraction is syntactic and conservative, so ambiguous candidates fail
-closed. Finally, the program targets Linux x86_64 with Lean v4.37.1 only;
-other toolchains are untested.
+[`fixtures/eval/dataset.json`](fixtures/eval/dataset.json) pairs natural-language specifications with trusted reference statements, candidates, and expected formal and semantic labels. Running `cargo test --test eval_tests -- --nocapture` evaluates all 7 tasks through the real pipeline and reports the PLAN 9.5 metrics separately rather than collapsing them into a single accuracy score.
 
-## Evaluation dataset (PLAN Phase 6 / 9.5)
+Observed on the pinned toolchain (`n = 7`):
 
-The file `fixtures/eval/dataset.json` pairs natural-language specifications
-with trusted reference statements, candidates, and expected formal and
-semantic labels. Running `cargo test --test eval_tests -- --nocapture`
-executes every task through the real pipeline and prints the PLAN 9.5
-metrics *separately*, on the conviction that a single accuracy number would
-hide precisely the distinctions this project exists to preserve. Observed on
-the pinned toolchain:
+| Metric | Value | Interpretation |
+|---|---|---|
+| `compile_rate` | `0.571` | Fraction of candidates accepted by Lean elaboration |
+| `proof_rate` | `0.286` | Fraction passing formal verification (Lean + axiom audit) |
+| `semantic_alignment_rate` | `0.500` | Fraction of reference-checked tasks matching the reference statement |
+| `end_to_end_rate` | `0.143` | Fraction passing both formal verification and semantic alignment |
+| `false_accept_rate` | `0.000` | Fraction of unaligned/invalid candidates erroneously accepted |
+| `timeout_rate` / `infrastructure_error_rate` | `0.000` / `0.000` | Transient timeout and infrastructure error rates |
 
-| Metric | Value |
-|---|---|
-| compile_rate | 0.571 |
-| proof_rate | 0.286 |
-| semantic_alignment_rate | 0.500 |
-| end_to_end_rate | 0.143 |
-| false_accept_rate | 0.000 |
-| timeout_rate / infrastructure_error_rate | 0.000 / 0.000 |
+The weakened-statement task compiles cleanly yet fails statement equivalence, keeping `semantic_alignment_rate < 1.0` and `false_accept_rate = 0.000`.
 
-The weakened-statement task keeps semantic alignment below 1 and drives the
-false accept rate to zero, in accordance with the Phase 6 acceptance
-criterion.
+---
 
 ## Examples
 
-Two bodies of example material accompany the program. The first,
-[`examples/pytorch_mlp/`](examples/pytorch_mlp/), concerns a PyTorch two-layer
-MLP (784 → 128 → 10) whose shape propositions are extracted statically — AST
-parsing only, the Python never executed — and verified by Lean; it includes a
-negative control demonstrating that a candidate which compiles but states
-different shapes is rejected. The walkthrough appears in
-[docs/pytorch-mlp-example.md](docs/pytorch-mlp-example.md). The second,
-[`docs/example-runs.md`](docs/example-runs.md), records ten real command runs
-with captured exit codes and report fields, spanning trusted and untrusted
-projects, candidate policy rejections, reference alignment, semantic
-rejection, cache hits, and the evaluation metrics.
+- **PyTorch 2-layer MLP shape verification ([`examples/pytorch_mlp/`](examples/pytorch_mlp/), walkthrough in [`docs/pytorch-mlp-example.md`](docs/pytorch-mlp-example.md)):** Statically parses a PyTorch MLP (`784 → 128 → 10`) using Python's AST (never importing or executing the model code), emits Lean shape propositions against a conservative `Shape` IR, verifies them with `leaner`, and demonstrates rejection of a tampered candidate that compiles with altered shapes.
+- **Captured CLI runs ([`docs/example-runs.md`](docs/example-runs.md)):** Ten real command runs with captured exit codes and report fields covering trusted/untrusted projects, denylist rejections, axiom audits, reference equivalence, semantic rejection, result caching, and evaluation metrics.
+
+---
 
 ## Development
 
-```text
-cargo test        # 117 tests: unit, integration, end-to-end, security, eval, examples
-cargo clippy --all-targets
-cargo fmt
+```bash
+cargo test                          # 124 tests (unit, integration, security, eval, examples)
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
 ```
 
-The continuous integration configuration (`.github/workflows/ci.yml`) runs
-fmt, clippy with `-D warnings`, and the full suite on Ubuntu with the pinned
-Lean v4.37.1 toolchain and bubblewrap; sandbox-dependent tests skip cleanly
-when a working bwrap is unavailable. A second workflow
-(`.github/workflows/pages.yml`) publishes the project website from `site/`
-to GitHub Pages.
-
-Tests are written before the implementation in each phase. Lean integration
-tests stage fixtures into temporary directories and skip with a clear
-message when `lake`/`bwrap` are unavailable — they never silently pass.
-Fixtures live in `fixtures/` (trusted, failing, custom-axiom, malicious
-projects and candidate files).
+- **Continuous Integration ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` on Ubuntu with Lean `v4.37.1` and `bwrap`. Integration tests stage fixtures into temporary directories and skip with an explicit message if `lake` or `bwrap` is unavailable—they never silently pass.
+- **Website Deployment ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)):** Publishes `site/` directly to GitHub Pages.

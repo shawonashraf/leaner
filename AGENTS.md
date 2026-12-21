@@ -29,7 +29,7 @@ evidence behind every verdict. Non-negotiable rules (PLAN.md section 0):
 
 ```text
 cargo build
-cargo test                    # full suite (117 tests); Lean integration
+cargo test                    # full suite (124 tests); Lean integration
                               # tests skip cleanly if lake/bwrap missing
 cargo test --test eval_tests -- --nocapture   # evaluation metrics
 cargo clippy --all-targets    # must stay warning-free

@@ -3,268 +3,570 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>leaner — auditable Lean 4 verification CLI</title>
-  <meta name="description" content="leaner is a small, auditable Rust CLI for the verification of Lean 4 Lake projects and model-proposed candidates, wherein every verdict is accompanied by the exact evidence upon which it rests.">
+  <title>leaner — Auditable Lean 4 Verification CLI</title>
+  <meta name="description" content="leaner is an auditable Rust CLI for verifying Lean 4 Lake projects and model-proposed candidates, emitting structured JSON reports backed by exact Lean diagnostic, kernel, and axiom evidence.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="hero">
-    <div class="wrap">
-      <p class="kicker">Lean 4 · Lake · Rust</p>
-      <h1>leaner</h1>
-      <p class="tagline">A small, auditable instrument for the verification of
-        Lean 4 projects and model-proposed candidates, wherein every verdict is
-        accompanied by the exact evidence upon which it rests.</p>
-      <p class="principle">Lean is the judge. Any model is only a proposer.</p>
-      <p class="cta">
-        <a class="button" href="https://github.com/shawonashraf/leaner">View on GitHub</a>
-        <a class="button secondary" href="#quick-start">Quick start</a>
-      </p>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span>leaner</a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#pipeline">Pipeline</a>
+        <a href="#builder">Command Builder</a>
+        <a href="#simulator">Policy Simulator</a>
+        <a href="#contract">Report Contract</a>
+        <a href="#trust">Trust &amp; Sandbox</a>
+        <a href="#pytorch">PyTorch Example</a>
+        <a href="#examples">Captured Runs</a>
+        <a href="#eval">Evaluation</a>
+        <a href="#reference">Reference</a>
+      </nav>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle color theme">Light</button>
     </div>
   </header>
 
-  <nav class="toc">
+  <section id="top" class="hero">
     <div class="wrap">
-      <a href="#how-it-works">How it works</a>
-      <a href="#quick-start">Quick start</a>
-      <a href="#verdicts">Verdicts</a>
-      <a href="#trust">Trust modes</a>
-      <a href="#semantic">Semantic alignment</a>
-      <a href="#example">PyTorch example</a>
-      <a href="#eval">Evaluation</a>
-      <a href="#limits">Limitations</a>
-      <a href="#docs">Docs</a>
+      <p class="kicker">Lean 4 · Lake · Bubblewrap · Rust</p>
+      <h1>leaner</h1>
+      <p class="hero-summary">
+        An auditable command-line verifier for Lean 4 Lake projects and model-proposed candidates.
+        Every verdict is emitted as a machine-readable JSON report backed by exact subprocess records,
+        Lean JSON diagnostics, and runner-owned axiom audits.
+      </p>
+      <div class="hero-actions">
+        <a class="btn primary" href="#builder">Build a Command</a>
+        <a class="btn" href="#simulator">Try Policy Simulator</a>
+        <a class="btn" href="#examples">Inspect Captured Runs</a>
+        <a class="btn" href="https://github.com/shawonashraf/leaner">Source on GitHub</a>
+      </div>
+
+      <div class="stats-strip" aria-label="Verified specification facts">
+        <div class="stat-card">
+          <span class="stat-val">v4.37.1</span>
+          <span class="stat-label">Pinned Lean 4 toolchain</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-val">124 tests</span>
+          <span class="stat-label">Unit, security, eval, example</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-val">15 rules</span>
+          <span class="stat-label">Pre-execution denylist</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-val">3 axioms</span>
+          <span class="stat-label">Strict default allowlist</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-val">0.000</span>
+          <span class="stat-label">Observed false accept rate</span>
+        </div>
+      </div>
+
+      <div class="principles-grid">
+        <article class="card">
+          <h3>1. Lean Is the Judge</h3>
+          <p class="small">
+            Language models are restricted to proposing candidate code. A proof is never accepted on a
+            model's assertion; acceptance requires Lean toolchain elaboration and a passing,
+            runner-controlled axiom audit.
+          </p>
+        </article>
+        <article class="card">
+          <h3>2. Compilation Is Not Alignment</h3>
+          <p class="small">
+            A candidate can compile cleanly while proving a weaker or unrelated theorem. Formal
+            verification and natural-language conformance are always reported in separate fields, and
+            semantic alignment is never inferred automatically.
+          </p>
+        </article>
+        <article class="card">
+          <h3>3. Untrusted Code Is a Boundary</h3>
+          <p class="small">
+            Lake files, Lean macros, initializers, and generated code execute during elaboration. All
+            runs default to <code>untrusted</code> mode inside <code>bwrap</code>, and the
+            <code>--inadvisably-no-sandbox</code> fallback is never passed.
+          </p>
+        </article>
+      </div>
     </div>
-  </nav>
+  </section>
 
   <main class="wrap">
+    <!-- 1. INTERACTIVE PIPELINE -->
+    <section id="pipeline">
+      <h2>Verification Pipeline</h2>
+      <p class="lead">
+        Select any stage below to inspect what <code>leaner</code> validates, where code executes,
+        how failures close, and which fields are written into the JSON report.
+      </p>
 
-    <section id="how-it-works">
-      <h2>How it works</h2>
-      <p>leaner occupies a deliberately narrow position between two failure
-        modes that recur in automated verification: the delegation of judgement
-        to a language model, and the conflation of distinct claims into a
-        single boolean. A natural-language specification and its criteria go
-        in; a JSON report carrying provenance, diagnostics, and axiom evidence
-        comes out. The model never decides correctness — it merely proposes
-        candidate Lean code, which is then examined deterministically.</p>
-      <pre class="flow">spec + criteria → request validation → model adapter (proposer only)
-        → candidate module → isolated Lean runner → diagnostics + axiom audit
-        → JSON report (formal and semantic results reported separately)</pre>
-      <p>Three principles govern the design. <strong>Formal checks are
-        deterministic:</strong> a Lake build, Lean elaboration with JSON
-        diagnostics, and a <code>#print axioms</code> audit appended by the
-        runner — never by the model. <strong>Compilation is not semantic
-        alignment:</strong> a candidate can compile and still be an unfaithful
-        translation of the request, so formal verification and
-        natural-language conformance are reported as separate fields.
-        <strong>Untrusted code is an execution boundary:</strong> the default
-        mode never elaborates untrusted projects or candidates on the host.</p>
+      <div id="pipeline-track" class="pipeline-track" role="tablist" aria-label="Pipeline stages"></div>
+
+      <div id="pipeline-detail" class="stage-detail" role="tabpanel" aria-live="polite"></div>
     </section>
 
-    <section id="quick-start">
-      <h2>Quick start</h2>
-      <p>The program requires a Rust stable toolchain with cargo;
-        <a href="https://github.com/leanprover/elan">elan</a> managing the
-        pinned Lean toolchain (<code>leanprover/lean4:v4.37.1</code>, with
-        <code>lake</code> and <code>lean</code> on <code>PATH</code>); and, for
-        untrusted mode, <code>bwrap</code> (bubblewrap), which the sandbox
-        employed by <code>lake check</code> requires.</p>
-      <p>Two operations are exposed. <code>check-project</code> examines an
-        existing Lake project under an explicit policy and scope;
-        <code>formalize-and-check</code> additionally solicits candidate code
-        and subjects it to the same deterministic checks. The principal
-        configurations are as follows.</p>
-      <pre><code># Trusted project: build + per-module JSON diagnostics
-leaner check-project --project /path/to/project --trust trusted --json
+    <!-- 2. INTERACTIVE COMMAND BUILDER & TRUST BOUNDARY -->
+    <section id="builder">
+      <h2>Interactive Command Builder &amp; Execution Boundary</h2>
+      <p class="lead">
+        Configure a <code>leaner</code> invocation to see the exact CLI flags, where project and
+        candidate code execute, required prerequisites, and the resulting report contract—including
+        combinations that <code>leaner</code> explicitly refuses.
+      </p>
 
-# Untrusted project (default): sandboxed build + kernel replay via lake check
-leaner check-project --project /path/to/project --json
+      <div class="builder-layout">
+        <div class="controls-panel">
+          <div class="control-group">
+            <span class="control-label">Subcommand</span>
+            <div class="segmented" id="ctrl-subcommand">
+              <button type="button" class="seg-btn active" data-value="check-project">check-project</button>
+              <button type="button" class="seg-btn" data-value="formalize-and-check">formalize-and-check</button>
+            </div>
+          </div>
 
-# Check one candidate file: denylist + elaboration + runner-owned axiom audit
-leaner formalize-and-check --project /path/to/project \
-  --spec spec.txt --candidate candidate.lean --trust trusted --json
+          <div class="control-group">
+            <span class="control-label">Trust Mode</span>
+            <div class="segmented" id="ctrl-trust">
+              <button type="button" class="seg-btn active" data-value="untrusted">untrusted (default)</button>
+              <button type="button" class="seg-btn" data-value="trusted">trusted</button>
+              <button type="button" class="seg-btn" data-value="auto">auto</button>
+            </div>
+          </div>
 
-# Semantic alignment against a trusted reference statement (lake comparator)
-leaner formalize-and-check --project /path/to/project \
-  --spec spec.txt --candidate solution.lean --reference reference.lean \
-  --trust trusted --json</code></pre>
-      <p>When <code>--json</code> is passed, exactly one JSON report object is
-        emitted on stdout and human progress is directed to stderr. Generated
-        candidates are written to a temporary directory (or
-        <code>--output-dir</code>), never into the project itself. The full
-        flag list — including <code>--criteria</code>, repeatable
-        <code>--allowed-import</code>, and <code>--output-dir</code> — is
-        documented in the
-        <a href="https://github.com/shawonashraf/leaner#usage">README</a>.</p>
+          <div class="control-group" id="group-input-source" hidden>
+            <span class="control-label">Candidate Source</span>
+            <div class="segmented" id="ctrl-source">
+              <button type="button" class="seg-btn active" data-value="candidate">--candidate</button>
+              <button type="button" class="seg-btn" data-value="model">--model fake</button>
+            </div>
+          </div>
+
+          <div class="control-group" id="group-alignment" hidden>
+            <span class="control-label">Semantic Alignment</span>
+            <div class="segmented" id="ctrl-alignment">
+              <button type="button" class="seg-btn active" data-value="none">None</button>
+              <button type="button" class="seg-btn" data-value="reference">--reference</button>
+              <button type="button" class="seg-btn" data-value="human">--human-approval</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Additional Flags</span>
+            <div class="check-list">
+              <label class="check-item"><input type="checkbox" id="opt-json" checked> <code>--json</code> (single report on stdout)</label>
+              <label class="check-item"><input type="checkbox" id="opt-cache"> <code>--cache-dir</code> (deterministic cache)</label>
+              <label class="check-item" id="wrap-opt-import" hidden><input type="checkbox" id="opt-import"> <code>--allowed-import</code> (strict whitelist)</label>
+              <label class="check-item" id="wrap-opt-criteria" hidden><input type="checkbox" id="opt-criteria"> <code>--criteria</code> (JSON criteria file)</label>
+              <label class="check-item" id="wrap-opt-outdir" hidden><input type="checkbox" id="opt-outdir"> <code>--output-dir</code> (custom artifact dir)</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="output-panel">
+          <div class="code-box">
+            <div class="code-box-head">
+              <span>Generated CLI Invocation</span>
+              <button type="button" class="copy-btn" data-copy-target="builder-cmd">Copy</button>
+            </div>
+            <pre><code id="builder-cmd"></code></pre>
+          </div>
+
+          <div id="builder-banner" class="callout"></div>
+
+          <div class="verdict-grid" id="builder-kv"></div>
+        </div>
+      </div>
     </section>
 
-    <section id="verdicts">
-      <h2>Verdicts, scopes, and exit codes</h2>
-      <p>The report contract refuses to collapse heterogeneous claims into one
-        boolean. Every report carries a <code>status</code>, a
-        <code>verified_scope</code>, and an independent
-        <code>semantic_alignment</code> field, so that a reader can always
-        reconstruct precisely what was and was not established.</p>
-      <table>
-        <thead>
-          <tr><th>Status</th><th>Meaning</th><th>Exit</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><code>verified</code></td><td>All requested checks passed under the declared scope</td><td>0</td></tr>
-          <tr><td><code>formally_verified</code></td><td>Lean accepted the declarations and the axiom audit passed; semantic alignment not approved</td><td>0</td></tr>
-          <tr><td><code>failed</code></td><td>Lean rejected a candidate, the build failed, or the axiom audit failed</td><td>1</td></tr>
-          <tr><td><code>ambiguous</code> / <code>unsupported</code> / <code>unverified</code></td><td>Outside the implemented subset, missing prerequisite, or verdict unknown</td><td>3</td></tr>
-          <tr><td><code>error</code></td><td>Infrastructure, model, configuration, or I/O failure</td><td>4</td></tr>
-          <tr><td>(sandbox unavailable)</td><td>Required isolation missing; named in the report</td><td>5</td></tr>
-          <tr><td>(invalid input)</td><td>CLI or request schema validation failure</td><td>2</td></tr>
-        </tbody>
-      </table>
-      <p>The <code>verified_scope</code> field takes one of six values —
-        <code>build_only</code>, <code>formal_only</code>,
-        <code>sandboxed_project_check</code>, <code>sandboxed_formal_only</code>,
-        <code>reference_equivalence</code>, <code>human_approved</code> — and
-        <code>semantic_alignment</code> one of four: <code>not_checked</code>,
-        <code>approved_by_reference</code>, <code>rejected_by_reference</code>,
-        <code>approved_by_human</code>. The disciplinary force of this
-        separation is straightforward: a build-only pass never claims
-        theorem-level verification, and a formal pass never claims
-        natural-language conformance.</p>
+    <!-- 3. INTERACTIVE CANDIDATE POLICY & AUDIT MODULE SIMULATOR -->
+    <section id="simulator">
+      <h2>Candidate Policy &amp; Audit-Module Simulator</h2>
+      <p class="lead">
+        Inspect how <code>leaner</code> enforces its pre-execution denylist, import allowlist,
+        syntactic declaration extraction, and runner-owned <code>LeanVerifyCandidate</code> audit
+        wrapping before any Lean process starts. Choose a preset or edit the Lean code directly.
+      </p>
+
+      <div id="sim-presets" class="preset-bar" aria-label="Candidate presets"></div>
+
+      <div class="sim-grid">
+        <div>
+          <label class="control-label" for="sim-source">Candidate Lean Source</label>
+          <textarea id="sim-source" class="sim-editor" spellcheck="false"></textarea>
+
+          <div style="margin-top: 12px;">
+            <label class="control-label" for="sim-imports">Allowed Imports (comma-separated, leave blank for unrestricted)</label>
+            <input id="sim-imports" class="text-input" type="text" placeholder="e.g. TrustedProject.Basic, MlpExample.Shape">
+          </div>
+
+          <div class="callout info small" style="margin-top: 12px;">
+            <strong>Scope of this browser simulator:</strong> Lexical denylist matching, import
+            allowlist checks, declaration extraction, and <code>#print axioms</code> audit wrapping run
+            the exact logic from <code>src/audit.rs</code> directly in your browser. Actual Lean
+            elaboration, kernel checking, and <code>bwrap</code> sandboxing run only via the local
+            <code>leaner</code> binary.
+          </div>
+        </div>
+
+        <div>
+          <div class="card" style="padding: 0; overflow: hidden; margin-bottom: 14px;">
+            <div class="code-box-head">
+              <span>Pre-Execution Policy Evaluation</span>
+              <span id="sim-overall-badge" class="badge"></span>
+            </div>
+            <div id="sim-checks"></div>
+          </div>
+
+          <div class="code-box">
+            <div class="code-box-head">
+              <span>Runner-Generated Audit Module (<code>LeanVerifyCandidate</code>)</span>
+              <button type="button" class="copy-btn" data-copy-target="sim-module">Copy</button>
+            </div>
+            <pre><code id="sim-module"></code></pre>
+          </div>
+        </div>
+      </div>
     </section>
 
+    <!-- 4. REPORT CONTRACT & INTERACTIVE JSON ANATOMY -->
+    <section id="contract">
+      <h2>Report Contract: Verdicts, Scopes &amp; JSON Schema</h2>
+      <p class="lead">
+        Reports never collapse heterogeneous claims into a single boolean. Every JSON report separates
+        <code>status</code>, <code>verified_scope</code>, <code>verification_level</code>, and
+        <code>semantic_alignment</code>, and carries an explicit <code>limitations</code> array.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Meaning</th>
+              <th>Exit Code</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge ok">verified</span></td>
+              <td>All requested checks passed under the declared scope</td>
+              <td><code>0</code></td>
+            </tr>
+            <tr>
+              <td><span class="badge info">formally_verified</span></td>
+              <td>Lean accepted the declarations and the axiom audit passed; semantic alignment was not approved</td>
+              <td><code>0</code></td>
+            </tr>
+            <tr>
+              <td><span class="badge danger">failed</span></td>
+              <td>Build failed, Lean rejected the candidate, axiom audit failed, or reference comparison rejected the statement</td>
+              <td><code>1</code></td>
+            </tr>
+            <tr>
+              <td><span class="badge warn">invalid input</span></td>
+              <td>CLI argument error or request schema validation failure (emitted on stderr)</td>
+              <td><code>2</code></td>
+            </tr>
+            <tr>
+              <td><span class="badge warn">ambiguous / unsupported / unverified</span></td>
+              <td>Outside the supported subset, missing prerequisite (e.g. <code>lake-manifest.json</code>), or unknown verdict (e.g. timeout)</td>
+              <td><code>3</code></td>
+            </tr>
+            <tr>
+              <td><span class="badge danger">error</span></td>
+              <td>Infrastructure, model adapter, configuration, or I/O failure</td>
+              <td><code>4</code></td>
+            </tr>
+            <tr>
+              <td><span class="badge warn">sandbox unavailable</span></td>
+              <td>Required <code>bwrap</code> or <code>lake check</code> isolation is unavailable; missing capability named in report</td>
+              <td><code>5</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="two-col" style="margin-bottom: 22px;">
+        <div class="card">
+          <h3><code>verified_scope</code> (6 values)</h3>
+          <ul class="small">
+            <li><code>build_only</code> — trusted host build + per-module elaboration; no axiom audit</li>
+            <li><code>formal_only</code> — trusted candidate elaboration + runner-owned axiom audit</li>
+            <li><code>sandboxed_project_check</code> — <code>lake check</code> inside <code>bwrap</code> + kernel replay</li>
+            <li><code>sandboxed_formal_only</code> — candidate built in disposable workspace inside <code>bwrap</code> + axiom audit</li>
+            <li><code>reference_equivalence</code> — <code>lake comparator</code> statement equality + kernel &amp; axiom checks</li>
+            <li><code>human_approved</code> — formal pass upgraded by caller-asserted review token</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3><code>semantic_alignment</code> (4 values)</h3>
+          <ul class="small">
+            <li><code>not_checked</code> — default whenever neither reference comparator nor human approval ran</li>
+            <li><code>approved_by_reference</code> — <code>lake comparator</code> confirmed statement equivalence to trusted challenge</li>
+            <li><code>rejected_by_reference</code> — candidate compiled, but theorem statement diverged from reference</li>
+            <li><code>approved_by_human</code> — caller supplied <code>--human-approval</code> on a formally verified candidate</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>Interactive JSON Report Inspector</h3>
+      <div id="report-tabs" class="tabs" role="tablist" aria-label="Sample JSON reports"></div>
+      <div class="two-col">
+        <div class="code-box" style="margin-bottom: 0;">
+          <div class="code-box-head">
+            <span id="report-json-title">report.json</span>
+            <button type="button" class="copy-btn" data-copy-target="report-json-code">Copy</button>
+          </div>
+          <pre><code id="report-json-code"></code></pre>
+        </div>
+        <div id="report-notes" class="card"></div>
+      </div>
+    </section>
+
+    <!-- 5. TRUST MODEL, PROBES & CONTAINER ISOLATION -->
     <section id="trust">
-      <h2>Trust modes</h2>
-      <p>The trust model distinguishes three modes, differentiated by what the
-        caller is willing to assert about the code under examination.</p>
-      <p>In <strong><code>untrusted</code> mode</strong> — the default —
-        project code is never built or elaborated on the host.
-        <code>check-project</code> runs <code>lake check</code>, which builds
-        inside a bwrap sandbox (read-only root, tmpfs over home directories,
-        cleared environment, network isolation, <code>--die-with-parent</code>)
-        and then replays the export through the Lean kernel under a
-        standard-axiom check. The <code>--inadvisably-no-sandbox</code>
-        fallback is never passed.</p>
-      <p>In <strong><code>trusted</code> mode</strong> the caller explicitly
-        approves host execution of project code. Subprocesses nevertheless
-        receive a scrubbed environment, their own process group, wall-clock
-        timeouts that kill the whole group, and capped output capture. The
-        precise locus of execution deserves careful statement: the project
-        always runs on the host in this mode, and a <code>--candidate</code>
-        file also runs on the host <em>unless</em> <code>--reference</code>
-        is given — then <code>lake comparator</code> builds the candidate
-        inside its bwrap sandbox. In <strong><code>auto</code> mode</strong>
-        the behaviour is identical to <code>untrusted</code>; the mode never
-        falls back to host execution.</p>
-      <p>These claims are validated against malicious fixtures: an
-        <code>initialize</code> block that wrote a host marker under plain
-        <code>lake build</code> wrote nothing under the sandboxed path, and a
-        malicious <code>lakefile.lean</code> was never evaluated on the host.
-        Should the real host need to remain unaffected even for trusted-mode
-        runs, the remedy is to run <code>leaner</code> itself inside a Docker
-        sandbox (e.g. Docker's <code>sbx</code> CLI) — see the
-        <a href="https://github.com/shawonashraf/leaner#keeping-the-host-unaffected-recommended-docker-sbx-sandbox">README</a>.</p>
+      <h2>Trust Model, Containment Probes &amp; Host Isolation</h2>
+      <p class="lead">
+        <code>leaner</code> separates what the caller trusts from what the operating system isolates.
+        Untrusted execution relies on Lake's <code>bwrap</code> sandbox and is verified against
+        real adversarial fixtures.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Trust Mode</th>
+              <th>Project Execution</th>
+              <th>Candidate Execution</th>
+              <th>Required Prerequisites</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>untrusted</code> <span class="badge ok">default</span></td>
+              <td>Sandboxed via <code>lake check</code> (<code>bwrap --unshare-all</code>, read-only <code>/</code>, tmpfs home, cleared env)</td>
+              <td>Sandboxed via <code>lake check</code> on a disposable copy; caller project untouched</td>
+              <td><code>lake-manifest.json</code> + working <code>bwrap</code></td>
+            </tr>
+            <tr>
+              <td><code>auto</code></td>
+              <td>Identical to <code>untrusted</code>; never falls back to host</td>
+              <td>Identical to <code>untrusted</code></td>
+              <td><code>lake-manifest.json</code> + working <code>bwrap</code></td>
+            </tr>
+            <tr>
+              <td><code>trusted</code></td>
+              <td>Host execution with scrubbed env (<code>PATH</code>/<code>HOME</code>), process-group timeouts, output caps</td>
+              <td>Host without <code>--reference</code>; sandboxed via <code>lake comparator</code> when <code>--reference</code> is set</td>
+              <td>Explicit <code>--trust trusted</code> flag</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Validated Security &amp; Feasibility Probes (Phase 0 &amp; Phase 4)</h3>
+      <div class="two-col" style="margin-bottom: 24px;">
+        <div class="card">
+          <h3><span class="badge ok">PASS</span> F1 — Trusted Build &amp; JSON Diagnostics</h3>
+          <p class="small">
+            <code>lake build</code> followed by per-module <code>lake env lean --json</code> captures
+            structured error, warning (including <code>hasSorry</code>), and <code>#print axioms</code>
+            information lines while preserving raw output verbatim.
+          </p>
+        </div>
+        <div class="card">
+          <h3><span class="badge ok">PASS</span> F2 — Malicious Containment Probes</h3>
+          <p class="small">
+            An <code>initialize</code> block that wrote a host marker under plain <code>lake build</code>
+            wrote nothing under <code>lake check</code>. Two-sided probes confirm that host runs read
+            <code>$HOME/leaner_secret.txt</code> and reach a loopback TCP server, while sandboxed runs
+            cannot. Symlinked modules outside the project root are skipped.
+          </p>
+        </div>
+        <div class="card">
+          <h3><span class="badge ok">PASS</span> F3 — Bounded Repair Loop</h3>
+          <p class="small">
+            Scripted model responses progressing from invalid code → <code>sorry</code> → valid proof
+            record every attempt, enforce retry budgets, and classify exhausted scripts as infrastructure
+            errors (<code>error</code>) rather than proof failures.
+          </p>
+        </div>
+        <div class="card">
+          <h3><span class="badge ok">PASS</span> F4 — Reference Equivalence &amp; Weakening</h3>
+          <p class="small">
+            <code>lake comparator</code> accepts matching proofs inside its sandbox, rejects weakened
+            statements that still compile at <code>compare_statements</code>, and rejects denylist-evading
+            <code>sorryAx</code> terms at <code>check_axioms</code>.
+          </p>
+        </div>
+      </div>
+
+      <h3>Keeping the Host Machine Unaffected (Docker Isolation)</h3>
+      <p class="small muted">
+        In <code>--trust trusted</code> mode, "host" means the machine executing <code>leaner</code>.
+        Wrap <code>leaner</code> itself inside a disposable container or microVM when you want even
+        trusted runs isolated from your workstation.
+      </p>
+      <div id="docker-tabs" class="tabs" role="tablist" aria-label="Container workflows">
+        <button type="button" class="tab-btn active" data-docker="sbx">Docker sbx CLI (microVM)</button>
+        <button type="button" class="tab-btn" data-docker="plain">Plain docker run</button>
+      </div>
+      <div id="docker-panel"></div>
     </section>
 
-    <section id="semantic">
-      <h2>Semantic alignment is not automatic</h2>
-      <p>Two mechanisms exist by which a formal result may be elevated to a
-        semantic claim, and both are deliberately external to the program's
-        own judgement. Without either, <code>semantic_alignment</code> is
-        <code>not_checked</code> and the best achievable status for a generated
-        candidate is <code>formally_verified</code> with
-        <code>verified_scope: formal_only</code>.</p>
-      <p>The first is <strong>reference-based alignment</strong>. The
-        <code>--reference</code> flag supplies trusted reference statements;
-        <code>lake comparator</code> establishes that every named candidate
-        theorem proves the same statement, uses no axiom outside the permitted
-        list, and is accepted by the kernel — with the candidate's build
-        executed inside its sandbox. A candidate that compiles but weakens the
-        statement is rejected (verified by test). The comparator proves
-        equivalence to the reference <em>as written down</em>, not that the
-        reference captures the intended meaning.</p>
-      <p>The second is <strong>human approval</strong>. The
-        <code>--human-approval</code> flag records a caller-asserted approval
-        and upgrades a formal pass to <code>verified</code>. It never rescues
-        a formal failure; the program cannot verify the reviewer's judgement,
-        and a model-generated token must never be accepted as one.</p>
+    <!-- 6. SELF-CONTAINED PYTORCH MLP WALKTHROUGH -->
+    <section id="pytorch">
+      <h2>Worked Example: Verifying a PyTorch 2-Layer MLP</h2>
+      <p class="lead">
+        A complete end-to-end demonstration of static workload modeling: Python parses the model AST
+        without executing a single line of PyTorch, emits Lean shape propositions quantified over all
+        batch sizes <code>B</code>, and verifies both formal soundness and semantic alignment.
+      </p>
+
+      <div id="pytorch-tabs" class="tabs" role="tablist" aria-label="PyTorch walkthrough steps">
+        <button type="button" class="tab-btn active" data-pt="step1">1. Static AST Extraction</button>
+        <button type="button" class="tab-btn" data-pt="step2">2. Shape IR &amp; Propositions</button>
+        <button type="button" class="tab-btn" data-pt="step3">3. Formal Verification</button>
+        <button type="button" class="tab-btn" data-pt="step4">4. Reference vs. Tampered Control</button>
+      </div>
+      <div id="pytorch-panel"></div>
     </section>
 
-    <section id="example">
-      <h2>Example: verifying a PyTorch workload</h2>
-      <p>The worked example in
-        <a href="https://github.com/shawonashraf/leaner/tree/main/examples/pytorch_mlp">examples/pytorch_mlp</a>
-        concerns a PyTorch two-layer MLP (784 → 128 → 10). Its shape
-        propositions are extracted <strong>statically</strong> — AST parsing
-        only, the Python never executed — modeled as a Lean shape IR, and
-        checked by Lean. A negative control demonstrates that a candidate
-        which compiles but states different shapes is rejected. The
-        walkthrough, with real captured output, appears in
-        <a href="https://github.com/shawonashraf/leaner/blob/main/docs/pytorch-mlp-example.md">docs/pytorch-mlp-example.md</a>.</p>
+    <!-- 7. INTERACTIVE CAPTURED EXAMPLE RUNS -->
+    <section id="examples">
+      <h2>Captured CLI Runs (Real Evidence)</h2>
+      <p class="lead">
+        All ten runs below were executed against the <code>leaner</code> binary on Linux x86_64 with
+        Lean <code>v4.37.1</code> and <code>bwrap 0.11.1</code>. Filter by category and select any run
+        to inspect the exact command, exit code, and report evidence.
+      </p>
+
+      <div id="runs-filter" class="preset-bar" aria-label="Filter example runs"></div>
+
+      <div class="runs-layout">
+        <div id="runs-list" class="run-list" role="listbox" aria-label="Example runs"></div>
+        <div id="runs-detail" class="card" aria-live="polite"></div>
+      </div>
     </section>
 
+    <!-- 8. EVALUATION DATASET & SEPARATE METRICS -->
     <section id="eval">
-      <h2>Evaluation dataset</h2>
-      <p>The file
-        <a href="https://github.com/shawonashraf/leaner/blob/main/fixtures/eval/dataset.json">fixtures/eval/dataset.json</a>
-        pairs natural-language specifications with trusted reference
-        statements, candidates, and expected labels. The metrics are reported
-        <strong>separately</strong>, on the conviction that a single accuracy
-        number would hide precisely the distinctions this project exists to
-        preserve. Observed on the pinned toolchain:</p>
-      <table>
-        <thead>
-          <tr><th>Metric</th><th>Value</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>compile_rate</td><td>0.571</td></tr>
-          <tr><td>proof_rate</td><td>0.286</td></tr>
-          <tr><td>semantic_alignment_rate</td><td>0.500</td></tr>
-          <tr><td>end_to_end_rate</td><td>0.143</td></tr>
-          <tr><td>false_accept_rate</td><td>0.000</td></tr>
-          <tr><td>timeout_rate / infrastructure_error_rate</td><td>0.000 / 0.000</td></tr>
-        </tbody>
-      </table>
+      <h2>Evaluation Dataset &amp; Separate Metrics</h2>
+      <p class="lead">
+        <code>fixtures/eval/dataset.json</code> evaluates seven tasks across compilation, formal proof
+        soundness, and reference semantic alignment. Metrics are always reported individually—collapsing
+        them into one accuracy number would erase the distinction between compilation and meaning.
+      </p>
+
+      <div id="metrics-grid" class="metrics-grid"></div>
+
+      <h3>Task Breakdown (n = 7)</h3>
+      <div id="eval-filter" class="preset-bar" aria-label="Filter evaluation tasks"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Task ID</th>
+              <th>Specification</th>
+              <th>Project / Candidate</th>
+              <th>Compile</th>
+              <th>Formal</th>
+              <th>Semantic Alignment</th>
+            </tr>
+          </thead>
+          <tbody id="eval-tbody"></tbody>
+        </table>
+      </div>
     </section>
 
-    <section id="limits">
-      <h2>Limitations</h2>
-      <p>Several limitations bound what the program's reports can honestly
-        claim, and they are stated so that no reader must infer them.</p>
-      <p><strong>Trusted mode executes on the host machine.</strong> Run
-        <code>leaner</code> itself in a Docker sandbox to keep the real host
-        unaffected. <strong>Semantic alignment is not automatic.</strong>
-        Reference equivalence covers the statement as written down; human
-        approval is caller-asserted. The candidate denylist is defense in
-        depth, not a security boundary; imported code and macros can hide
-        behavior a text scan does not reveal. Untrusted model-driven
-        formalization (a repair loop inside the sandbox) is not implemented;
-        untrusted mode accepts <code>--candidate</code> files only.
-        Declaration extraction is syntactic and conservative, so ambiguous
-        candidates fail closed. The program targets Linux x86_64 with Lean
-        v4.37.1 only; other toolchains are untested.</p>
-    </section>
+    <!-- 9. FULL REFERENCE & LIMITATIONS -->
+    <section id="reference">
+      <h2>CLI Reference, Policy Rules &amp; Limitations</h2>
 
-    <section id="docs">
-      <h2>Documentation</h2>
-      <ul class="docs-list">
-        <li><a href="https://github.com/shawonashraf/leaner/blob/main/README.md">README</a> — usage, trust model, Docker sandbox workflow</li>
-        <li><a href="https://github.com/shawonashraf/leaner/blob/main/PLAN.md">PLAN.md</a> — the authoritative product plan (phases, contracts, policies)</li>
-        <li><a href="https://github.com/shawonashraf/leaner/blob/main/docs/phase0-probes.md">Phase 0 probes</a> — toolchain and sandbox feasibility evidence</li>
-        <li><a href="https://github.com/shawonashraf/leaner/blob/main/docs/example-runs.md">Example runs</a> — ten real command runs with captured exit codes and report fields</li>
-        <li><a href="https://github.com/shawonashraf/leaner/blob/main/docs/pytorch-mlp-example.md">PyTorch MLP walkthrough</a> — static shape extraction verified by Lean</li>
-        <li><a href="https://github.com/shawonashraf/leaner/blob/main/AGENTS.md">AGENTS.md</a> — guidance for coding agents working in the repo</li>
-      </ul>
+      <h3>Complete CLI Options</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Flag</th><th>Subcommands</th><th>Behavior</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>--project &lt;dir&gt;</code></td><td>Both</td><td>Path to the Lake project (must contain <code>lean-toolchain</code> and <code>lakefile.toml</code> or <code>lakefile.lean</code>).</td></tr>
+            <tr><td><code>--trust &lt;mode&gt;</code></td><td>Both</td><td><code>untrusted</code> (default), <code>trusted</code>, or <code>auto</code> (identical to <code>untrusted</code>).</td></tr>
+            <tr><td><code>--cache-dir &lt;dir&gt;</code></td><td>Both</td><td>Deterministic result cache keyed by project source, manifest, toolchain, policy, reference, approval, criteria, candidate, and spec.</td></tr>
+            <tr><td><code>--json</code></td><td>Both</td><td>Emit exactly one JSON report object to <code>stdout</code>; human progress goes to <code>stderr</code>.</td></tr>
+            <tr><td><code>--spec &lt;file&gt;</code></td><td><code>formalize-and-check</code></td><td>Natural-language specification file (SHA-256 recorded in report).</td></tr>
+            <tr><td><code>--criteria &lt;file&gt;</code></td><td><code>formalize-and-check</code></td><td>Optional JSON array of acceptance criteria objects (<code>id</code>, <code>text</code>).</td></tr>
+            <tr><td><code>--candidate &lt;file&gt;</code></td><td><code>formalize-and-check</code></td><td>Direct Lean candidate file (bypasses model adapter, runs full policy + Lean checks).</td></tr>
+            <tr><td><code>--model &lt;name&gt;</code></td><td><code>formalize-and-check</code></td><td>Model adapter name (default: <code>fake</code>).</td></tr>
+            <tr><td><code>--model-script &lt;file&gt;</code></td><td><code>formalize-and-check</code></td><td>JSON array of scripted raw model responses for <code>--model fake</code>.</td></tr>
+            <tr><td><code>--allowed-import &lt;mod&gt;</code></td><td><code>formalize-and-check</code></td><td>Repeatable import allowlist (enforced in trusted, untrusted, and reference flows).</td></tr>
+            <tr><td><code>--reference &lt;file&gt;</code></td><td><code>formalize-and-check</code></td><td>Trusted reference theorem statements for <code>lake comparator</code> (<code>trusted</code> mode only).</td></tr>
+            <tr><td><code>--human-approval &lt;token&gt;</code></td><td><code>formalize-and-check</code></td><td>Caller-asserted approval record upgrading <code>formally_verified</code> to <code>verified</code>.</td></tr>
+            <tr><td><code>--output-dir &lt;dir&gt;</code></td><td><code>formalize-and-check</code></td><td>Destination for generated candidate audit modules (never written inside the project).</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="two-col" style="margin-bottom: 24px;">
+        <div class="card">
+          <h3>Strict Candidate Denylist (15 constructs)</h3>
+          <p class="small muted">Single tokens match on word boundaries; multi-word or dotted constructs match as substrings.</p>
+          <div class="chip-list">
+            <span class="chip">sorry</span>
+            <span class="chip">admit</span>
+            <span class="chip">axiom</span>
+            <span class="chip">native_decide</span>
+            <span class="chip">decide +native</span>
+            <span class="chip">bv_decide</span>
+            <span class="chip">run_tac</span>
+            <span class="chip">initialize</span>
+            <span class="chip">unsafe</span>
+            <span class="chip">partial</span>
+            <span class="chip">extern</span>
+            <span class="chip">implemented_by</span>
+            <span class="chip">debug.skipKernelTC</span>
+            <span class="chip">trustEvalAsAxioms</span>
+            <span class="chip">skipKernelTC</span>
+          </div>
+          <h4>Default Allowed Axioms</h4>
+          <div class="chip-list">
+            <span class="chip">propext</span>
+            <span class="chip">Classical.choice</span>
+            <span class="chip">Quot.sound</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Explicit Limitations</h3>
+          <ul class="small">
+            <li><strong>Trusted mode runs on the host:</strong> Without <code>--reference</code>, a candidate file runs on the host under <code>--trust trusted</code>. Wrap <code>leaner</code> in a container to isolate the workstation.</li>
+            <li><strong>No automatic semantic alignment:</strong> Without <code>--reference</code> or <code>--human-approval</code>, alignment stays <code>not_checked</code> and the ceiling is <code>formally_verified</code>.</li>
+            <li><strong>Denylist is defense in depth:</strong> Macros and imported code can execute side effects invisible to lexical scanning; <code>bwrap</code> is the actual containment boundary.</li>
+            <li><strong>Untrusted mode scope:</strong> Model-driven repair loops and <code>--reference</code> checks are not available in untrusted mode (<code>--candidate</code> is supported).</li>
+            <li><strong>Conservative declaration parsing:</strong> Theorem and lemma extraction is syntactic and intentionally fails closed on ambiguous syntax.</li>
+            <li><strong>Platform pin:</strong> Verified on Linux x86_64 with Lean <code>v4.37.1</code>; other toolchains and operating systems are untested.</li>
+          </ul>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer>
-    <div class="wrap">
-      <p>leaner · MIT License ·
+    <div class="wrap footer-inner">
+      <div>
+        <strong>leaner</strong> · MIT License ·
         <a href="https://github.com/shawonashraf/leaner">github.com/shawonashraf/leaner</a>
-      </p>
-      <p class="fine">Lean is the judge. Models only propose. Compilation is
-        not semantic alignment.</p>
+      </div>
+      <div class="small">
+        Lean is the judge. Models only propose. Compilation is not semantic alignment.
+      </div>
     </div>
   </footer>
+
+  <script src="app.js" defer></script>
 </body>
 </html>
