@@ -6,7 +6,7 @@
 use std::process::ExitCode;
 
 use clap::Parser;
-use leaner::cache::{compute_key, CacheStore};
+use leaner::cache::{compute_key, should_cache, CacheStore};
 use leaner::candidate::{check_candidate_untrusted, CandidateInput};
 use leaner::check::check_project;
 use leaner::cli::{Cli, Commands};
@@ -70,8 +70,9 @@ fn execute(
     let (report, code) = execute_uncached(request, candidate, cli_model, cli_model_script);
 
     if let (Some(store), Some(key)) = (&store, &key) {
-        // Never cache infrastructure errors; a later run may succeed.
-        if report.status != Status::Error {
+        // Never cache transient outcomes (infrastructure errors, timeouts,
+        // or missing sandbox capabilities); a later run may succeed.
+        if should_cache(report.status, code) {
             let mut stored = report.clone();
             stored.cache_status = None;
             store.put(key, &stored);

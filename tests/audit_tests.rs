@@ -144,6 +144,20 @@ fn parses_sorry_axiom_report() {
 }
 
 #[test]
+fn parses_axiom_report_for_primed_theorem_name() {
+    let diags = vec![
+        info_diag("'LeanVerifyCandidate.foo'' does not depend on any axioms"),
+        info_diag("'LeanVerifyCandidate.bar'' depends on axioms: [propext]"),
+    ];
+    let reports = parse_axiom_reports(&diags);
+    assert_eq!(reports.len(), 2, "primed names must parse: {reports:?}");
+    assert_eq!(reports[0].theorem, "LeanVerifyCandidate.foo'");
+    assert!(reports[0].axioms.is_empty());
+    assert_eq!(reports[1].theorem, "LeanVerifyCandidate.bar'");
+    assert_eq!(reports[1].axioms, vec!["propext".to_string()]);
+}
+
+#[test]
 fn ignores_non_axiom_information_messages() {
     let diags = vec![info_diag("some other information")];
     assert!(parse_axiom_reports(&diags).is_empty());

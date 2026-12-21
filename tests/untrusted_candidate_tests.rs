@@ -283,3 +283,83 @@ fn untrusted_candidate_with_relative_project_path() {
     assert_eq!(report["status"], "formally_verified");
     assert_eq!(report["verified_scope"], "sandboxed_formal_only");
 }
+
+#[test]
+fn untrusted_candidate_fails_closed_when_axiom_report_is_missing() {
+    use leaner::candidate::{check_candidate_untrusted, CandidateInput};
+    use leaner::report::Status;
+    use leaner::request::{Limits, Mode, Request, Trust};
+    use leaner::runner::{CommandOutput, CommandSpec, Runner, RunnerError};
+    use std::time::Duration;
+
+    struct FakeSandboxRunner {
+        check_stdout: String,
+    }
+    impl Runner for FakeSandboxRunner {
+        fn run(&self, spec: &CommandSpec, _limits: &Limits) -> Result<CommandOutput, RunnerError> {
+            let stdout = if spec.program == "bwrap" {
+                String::new()
+            } else if spec.args.first().map(|s| s.as_str()) == Some("help") {
+                "USAGE: lake check".to_string()
+            } else {
+                self.check_stdout.clone()
+            };
+            Ok(CommandOutput {
+                exit_code: Some(0),
+                stdout_bytes: stdout.len() as u64,
+                stdout,
+                stderr: String::new(),
+                stderr_bytes: 0,
+                duration: Duration::from_millis(1),
+                timed_out: false,
+                output_truncated: false,
+            })
+        }
+    }
+
+    // Even if lake check reports accepted, if no #print axioms report was
+    // observed for a declared theorem, untrusted checking must fail closed.
+    let (_tmp, project) = stage("trusted_project");
+    let request = Request {
+        schema_version: 1,
+        project,
+        specification: Some("True is provable.".to_string()),
+        criteria: Vec::new(),
+        mode: Mode::FormalizeAndCheck,
+        trust: Trust::Untrusted,
+        allowed_imports: Vec::new(),
+        forbidden_constructs: Vec::new(),
+        limits: Limits::default(),
+        output_dir: None,
+        reference_statement: None,
+        human_approval: None,
+        allowed_axioms: None,
+        required_declarations: Vec::new(),
+        cache_dir: None,
+    };
+    let cand = CandidateInput {
+        source: "import TrustedProject.Basic\n\ntheorem my_thm : True := by\n  trivial\n"
+            .to_string(),
+        name: "cand.lean".to_string(),
+        attempt: 1,
+    };
+    let runner = FakeSandboxRunner {
+        check_stdout: r#"{"judgement":"accepted","sandboxed":true,"report":{}}"#.to_string(),
+    };
+    // Only exercises capability check if bwrap+lake are on PATH; skip if not.
+    if !lake_available() || !bwrap_available() {
+        eprintln!("SKIP: lake or bwrap not on PATH for capability probe");
+        return;
+    }
+    let (report, code) = check_candidate_untrusted(&request, cand, &runner);
+    assert_eq!(
+        code, 1,
+        "missing axiom evidence must fail closed: {report:?}"
+    );
+    assert_eq!(report.status, Status::Failed);
+    let reason = report.reason.unwrap_or_default();
+    assert!(
+        reason.contains("LeanVerifyCandidate.my_thm"),
+        "reason must name the missing theorem: {reason}"
+    );
+}

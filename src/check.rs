@@ -87,6 +87,7 @@ pub fn check_project(request: &Request, runner: &dyn Runner) -> Report {
     // evidence, and the raw output is preserved either way.
     let mut diagnostics = Vec::new();
     let mut any_timeout = build_out.timed_out;
+    let mut any_elab_nonzero = false;
     for module in &workspace.modules {
         let abs = workspace.root.join(&module.rel_path);
         let spec = CommandSpec::new(
@@ -97,6 +98,9 @@ pub fn check_project(request: &Request, runner: &dyn Runner) -> Report {
         match runner.run(&spec, &request.limits) {
             Ok(out) => {
                 any_timeout |= out.timed_out;
+                if !out.timed_out && out.exit_code != Some(0) {
+                    any_elab_nonzero = true;
+                }
                 diagnostics.extend(parse_json_diagnostics(&out.stdout));
                 diagnostics.extend(parse_json_diagnostics(&out.stderr));
                 report.subprocesses.push(record(&spec, &out));
@@ -116,7 +120,14 @@ pub fn check_project(request: &Request, runner: &dyn Runner) -> Report {
 
     report.checks = Some(Checks {
         project_build: if build_ok { "passed" } else { "failed" }.to_string(),
-        lean_acceptance: Some(if error_count == 0 { "passed" } else { "failed" }.to_string()),
+        lean_acceptance: Some(
+            if error_count == 0 && !any_elab_nonzero && !any_timeout {
+                "passed"
+            } else {
+                "failed"
+            }
+            .to_string(),
+        ),
         axiom_audit: None,
         error_count,
         warning_count,
@@ -125,12 +136,14 @@ pub fn check_project(request: &Request, runner: &dyn Runner) -> Report {
 
     // Verdict. Positive evidence of failure wins; a timeout means the
     // verdict is unknown, which is not a failure and not a success.
-    if !build_ok || error_count > 0 {
+    if !build_ok || error_count > 0 || any_elab_nonzero {
         report.status = Status::Failed;
         report.reason = Some(if !build_ok {
             "lake build failed".to_string()
-        } else {
+        } else if error_count > 0 {
             "module elaboration reported errors".to_string()
+        } else {
+            "module elaboration exited non-zero without JSON error diagnostics".to_string()
         });
     } else if any_timeout {
         report.status = Status::Unverified;

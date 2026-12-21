@@ -45,7 +45,7 @@ def is_call(node, func_name):
 
 
 def const_int(node):
-    if isinstance(node, ast.Constant) and isinstance(node.value, int):
+    if isinstance(node, ast.Constant) and type(node.value) is int:
         return node.value
     fail(f"expected an integer literal, got {ast.dump(node)}")
 
@@ -189,15 +189,18 @@ def main():
     while args:
         flag = args.pop(0)
         if flag == "--mlp":
+            if not args:
+                fail("--mlp requires a path argument")
             mlp_path = Path(args.pop(0))
         elif flag == "--out-dir":
+            if not args:
+                fail("--out-dir requires a directory argument")
             out_dir = Path(args.pop(0))
         else:
             fail(f"unknown argument {flag}")
 
     tree = ast.parse(mlp_path.read_text(), filename=str(mlp_path))
     cls, layers = extract_layers(tree)
-    layer_names = [f"layer{i}" for i in range(1, len(layers) + 1)]
     # Map attribute names actually used in __init__ (self.layer1 etc.).
     init = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")
     attr_names = []

@@ -270,3 +270,31 @@ fn formal_pass_without_any_approval_stays_formally_verified() {
     );
     assert_eq!(report.semantic_alignment.as_deref(), Some("not_checked"));
 }
+
+#[test]
+fn reference_check_enforces_allowed_imports_before_comparator_runs() {
+    use leaner::comparator::check_candidate_with_reference;
+    use leaner::request::Limits;
+    use leaner::runner::{CommandOutput, CommandSpec, Runner, RunnerError};
+
+    struct PanicRunner;
+    impl Runner for PanicRunner {
+        fn run(&self, spec: &CommandSpec, _limits: &Limits) -> Result<CommandOutput, RunnerError> {
+            panic!("subprocess must not run on disallowed import: {:?}", spec);
+        }
+    }
+
+    let (_tmp, project) = stage("trusted_project");
+    let mut request = make_request(&project);
+    request.reference_statement = Some(fixture_text("reference.lean"));
+    request.allowed_imports = vec!["TrustedProject.Basic".to_string()];
+    let disallowed_candidate =
+        "import Secret.Module\n\ntheorem reverse_involution : True := by trivial\n";
+    let report = check_candidate_with_reference(&request, disallowed_candidate, 1, &PanicRunner);
+    assert_eq!(report.status, Status::Failed, "report: {report:?}");
+    let reason = report.reason.unwrap_or_default();
+    assert!(
+        reason.contains("Secret.Module"),
+        "reason must name the disallowed import: {reason}"
+    );
+}

@@ -194,3 +194,65 @@ fn untrusted_default_never_runs_a_host_build() {
         "no build may happen for a refused untrusted request"
     );
 }
+
+#[test]
+fn check_project_fails_closed_when_module_elaboration_exits_nonzero_without_json() {
+    use leaner::check::check_project;
+    use leaner::report::Status;
+    use leaner::request::{Limits, Mode, Request, Trust};
+    use leaner::runner::{CommandOutput, CommandSpec, Runner, RunnerError};
+    use std::time::Duration;
+
+    struct SilentFailureRunner;
+    impl Runner for SilentFailureRunner {
+        fn run(&self, spec: &CommandSpec, _limits: &Limits) -> Result<CommandOutput, RunnerError> {
+            let is_build = spec.args.first().map(|s| s.as_str()) == Some("build");
+            Ok(CommandOutput {
+                exit_code: Some(if is_build { 0 } else { 1 }),
+                stdout: String::new(),
+                stderr: if is_build {
+                    String::new()
+                } else {
+                    "fatal: lean exited without JSON diagnostics".to_string()
+                },
+                stdout_bytes: 0,
+                stderr_bytes: 0,
+                duration: Duration::from_millis(1),
+                timed_out: false,
+                output_truncated: false,
+            })
+        }
+    }
+
+    let (_tmp, project) = stage("trusted_project");
+    let request = Request {
+        schema_version: 1,
+        project,
+        specification: None,
+        criteria: Vec::new(),
+        mode: Mode::CheckProject,
+        trust: Trust::Trusted,
+        allowed_imports: Vec::new(),
+        forbidden_constructs: Vec::new(),
+        limits: Limits::default(),
+        output_dir: None,
+        reference_statement: None,
+        human_approval: None,
+        allowed_axioms: None,
+        required_declarations: Vec::new(),
+        cache_dir: None,
+    };
+    let report = check_project(&request, &SilentFailureRunner);
+    assert_eq!(
+        report.status,
+        Status::Failed,
+        "non-zero lean elaboration exit without JSON must fail closed: {report:?}"
+    );
+    assert_eq!(
+        report
+            .checks
+            .as_ref()
+            .and_then(|c| c.lean_acceptance.as_deref()),
+        Some("failed")
+    );
+}

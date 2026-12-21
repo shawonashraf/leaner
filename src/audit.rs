@@ -117,16 +117,17 @@ pub struct AxiomReport {
 fn parse_axiom_message(text: &str) -> Option<AxiomReport> {
     let start = text.find('\'')?;
     let rest = &text[start + 1..];
-    let end = rest.find('\'')?;
-    let name = &rest[..end];
-    let after = rest[end + 1..].trim();
-    if after.contains("does not depend on any axioms") {
+    let no_axioms_marker = "' does not depend on any axioms";
+    let list_marker = "' depends on axioms: [";
+    if let Some(end) = rest.find(no_axioms_marker) {
+        let name = &rest[..end];
         Some(AxiomReport {
             theorem: name.to_string(),
             axioms: Vec::new(),
         })
-    } else if let Some(list_start) = after.find("depends on axioms: [") {
-        let list = &after[list_start + "depends on axioms: [".len()..];
+    } else if let Some(end) = rest.find(list_marker) {
+        let name = &rest[..end];
+        let list = &rest[end + list_marker.len()..];
         let list = list.strip_suffix(']').unwrap_or(list);
         let axioms = list
             .split(',')
@@ -222,6 +223,27 @@ pub enum CandidateError {
     ImportNotAllowed(String),
 }
 
+/// Enforce `allowed_imports` on candidate source (when non-empty). Used by
+/// both audit-module construction and the reference comparator flow.
+pub fn check_allowed_imports(
+    candidate_source: &str,
+    allowed_imports: &[String],
+) -> Result<(), CandidateError> {
+    if allowed_imports.is_empty() {
+        return Ok(());
+    }
+    for line in candidate_source.lines() {
+        let trimmed = line.trim_start();
+        if let Some(rest) = trimmed.strip_prefix("import ") {
+            let module = rest.trim();
+            if !allowed_imports.iter().any(|a| a == module) {
+                return Err(CandidateError::ImportNotAllowed(module.to_string()));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Build the module the runner actually sends to Lean: the candidate's
 /// imports stay at the top level, its declarations are wrapped in the
 /// runner-owned namespace, and the runner appends one `#print axioms`
@@ -231,15 +253,13 @@ pub fn build_audit_module(
     candidate_source: &str,
     allowed_imports: &[String],
 ) -> Result<String, CandidateError> {
+    check_allowed_imports(candidate_source, allowed_imports)?;
     let mut imports: Vec<String> = Vec::new();
     let mut body: Vec<&str> = Vec::new();
     for line in candidate_source.lines() {
         let trimmed = line.trim_start();
         if let Some(rest) = trimmed.strip_prefix("import ") {
             let module = rest.trim();
-            if !allowed_imports.is_empty() && !allowed_imports.iter().any(|a| a == module) {
-                return Err(CandidateError::ImportNotAllowed(module.to_string()));
-            }
             imports.push(format!("import {module}"));
         } else {
             body.push(line);

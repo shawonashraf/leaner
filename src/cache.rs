@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::hash::sha256_hex;
-use crate::report::Report;
+use crate::report::{Report, Status, EXIT_SANDBOX_UNAVAILABLE};
 use crate::request::Request;
 
 pub struct CacheStore {
@@ -58,15 +58,27 @@ impl CacheStore {
 /// Policy hash: every request field that can change the verdict.
 fn policy_hash(request: &Request) -> String {
     let policy = format!(
-        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
         request.mode,
         request.trust,
         request.allowed_imports,
         request.forbidden_constructs,
         request.allowed_axioms,
         request.required_declarations,
+        request.reference_statement,
+        request.human_approval,
+        request.criteria,
     );
     sha256_hex(policy.as_bytes())
+}
+
+/// Only deterministic, non-transient verdicts should be written to the cache.
+/// Infrastructure errors, timeouts (`Unverified`), and missing-sandbox runs
+/// (exit 5) depend on transient host conditions and must never be cached.
+pub fn should_cache(status: Status, exit_code: u8) -> bool {
+    status != Status::Error
+        && status != Status::Unverified
+        && exit_code != EXIT_SANDBOX_UNAVAILABLE as u8
 }
 
 fn manifest_hash(request: &Request) -> String {

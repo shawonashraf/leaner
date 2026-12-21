@@ -493,15 +493,27 @@ pub fn check_candidate_untrusted(
         .unwrap_or(false);
 
     // Per-theorem axiom evidence from the sandboxed build's info lines.
+    // Match every declared theorem explicitly so missing reports fail closed
+    // and duplicate stream occurrences are deduplicated.
+    let expected_names = crate::audit::extract_declaration_names(&candidate.source);
     let axiom_reports = parse_info_axiom_lines(&combined);
-    let observed: Vec<TheoremAxioms> = axiom_reports
-        .iter()
-        .map(|r| TheoremAxioms {
-            theorem: r.theorem.clone(),
-            axioms: r.axioms.clone(),
-        })
-        .collect();
-    let policy = check_axiom_policy(&axiom_reports, &allowed_axioms(request));
+    let mut observed: Vec<TheoremAxioms> = Vec::new();
+    let mut matched_reports: Vec<AxiomReport> = Vec::new();
+    let mut missing: Vec<String> = Vec::new();
+    for name in &expected_names {
+        let full = format!("{CANDIDATE_NAMESPACE}.{name}");
+        match axiom_reports.iter().find(|r| r.theorem == full) {
+            Some(r) => {
+                observed.push(TheoremAxioms {
+                    theorem: r.theorem.clone(),
+                    axioms: r.axioms.clone(),
+                });
+                matched_reports.push(r.clone());
+            }
+            None => missing.push(full),
+        }
+    }
+    let policy = check_axiom_policy(&matched_reports, &allowed_axioms(request));
 
     let failed_steps = parsed
         .as_ref()
@@ -513,7 +525,7 @@ pub fn check_candidate_untrusted(
     if out.timed_out {
         report.status = Status::Unverified;
         report.reason = Some("the sandboxed check timed out; the verdict is unknown".to_string());
-    } else if judgement == "accepted" && policy.is_ok() {
+    } else if judgement == "accepted" && missing.is_empty() && policy.is_ok() {
         report.status = Status::FormallyVerified;
         report.verification_level = Some("formally_verified".to_string());
         report.verified_scope = Some("sandboxed_formal_only".to_string());
@@ -522,6 +534,23 @@ pub fn check_candidate_untrusted(
             lean_acceptance: Some("passed".to_string()),
             axiom_audit: Some(AxiomAudit {
                 result: "passed".to_string(),
+                allowed: allowed_axioms(request),
+                observed,
+            }),
+            error_count: 0,
+            warning_count: 0,
+        });
+    } else if judgement == "accepted" && !missing.is_empty() {
+        report.status = Status::Failed;
+        report.reason = Some(format!(
+            "axiom report missing for: {}; refusing to accept silently",
+            missing.join(", ")
+        ));
+        report.checks = Some(Checks {
+            project_build: "passed".to_string(),
+            lean_acceptance: Some("passed".to_string()),
+            axiom_audit: Some(AxiomAudit {
+                result: "failed".to_string(),
                 allowed: allowed_axioms(request),
                 observed,
             }),

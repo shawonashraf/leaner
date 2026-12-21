@@ -244,3 +244,53 @@ fn extractor_refuses_unsupported_workloads() {
         "reason must be stated: {stderr}"
     );
 }
+
+#[test]
+fn extractor_rejects_boolean_dimensions_and_missing_flag_value() {
+    if !tool_available("python3") {
+        eprintln!("SKIP: python3 unavailable");
+        return;
+    }
+    let tmp = TempDir::new().unwrap();
+    let bad = tmp.path().join("bool_dims.py");
+    std::fs::write(
+        &bad,
+        "import torch.nn as nn\n\
+         class BadMLP(nn.Module):\n\
+         \x20   def __init__(self):\n\
+         \x20       super().__init__()\n\
+         \x20       self.layer1 = nn.Linear(True, 10)\n\
+         \x20   def forward(self, x):\n\
+         \x20       return self.layer1(x)\n",
+    )
+    .unwrap();
+    let out = tmp.path().join("out");
+    let result = Command::new("python3")
+        .arg(example_dir().join("extract_shapes.py"))
+        .arg("--mlp")
+        .arg(&bad)
+        .arg("--out-dir")
+        .arg(&out)
+        .output()
+        .expect("extractor must run");
+    assert_eq!(
+        result.status.code(),
+        Some(3),
+        "boolean dimensions must be refused with exit 3: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(!out.exists(), "no artifacts may be generated");
+
+    // Missing value after --mlp must exit 3 cleanly (no Python traceback).
+    let missing_val = Command::new("python3")
+        .arg(example_dir().join("extract_shapes.py"))
+        .arg("--mlp")
+        .output()
+        .expect("extractor must run");
+    assert_eq!(missing_val.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&missing_val.stderr);
+    assert!(
+        !stderr.contains("Traceback"),
+        "missing flag value should report a clean error, not a traceback: {stderr}"
+    );
+}

@@ -281,3 +281,74 @@ fn runs_without_cache_dir_are_unaffected() {
         "no cache field without --cache-dir"
     );
 }
+
+#[test]
+fn cache_key_changes_for_reference_human_approval_and_criteria() {
+    use leaner::cache::compute_key;
+    use leaner::request::{Criterion, Mode, Request, Trust};
+
+    let (_tmp, project) = stage("trusted_project");
+    let base = Request {
+        schema_version: 1,
+        project,
+        specification: Some("True is provable.".to_string()),
+        criteria: Vec::new(),
+        mode: Mode::FormalizeAndCheck,
+        trust: Trust::Trusted,
+        allowed_imports: Vec::new(),
+        forbidden_constructs: Vec::new(),
+        limits: Default::default(),
+        output_dir: None,
+        reference_statement: None,
+        human_approval: None,
+        allowed_axioms: None,
+        required_declarations: Vec::new(),
+        cache_dir: None,
+    };
+    let cand = "theorem t : True := by trivial\n";
+    let k_base = compute_key(&base, Some(cand)).expect("base key");
+
+    let mut with_ref = base.clone();
+    with_ref.reference_statement = Some("theorem t : True := by sorry\n".to_string());
+    let k_ref = compute_key(&with_ref, Some(cand)).expect("ref key");
+    assert_ne!(
+        k_base, k_ref,
+        "adding a reference statement must invalidate the cache key"
+    );
+
+    let mut with_approval = base.clone();
+    with_approval.human_approval = Some("reviewer=alice ticket=SEC-1".to_string());
+    let k_approval = compute_key(&with_approval, Some(cand)).expect("approval key");
+    assert_ne!(
+        k_base, k_approval,
+        "adding a human approval record must invalidate the cache key"
+    );
+
+    let mut with_criteria = base.clone();
+    with_criteria.criteria = vec![Criterion {
+        id: "c1".to_string(),
+        text: "No sorry".to_string(),
+    }];
+    let k_criteria = compute_key(&with_criteria, Some(cand)).expect("criteria key");
+    assert_ne!(
+        k_base, k_criteria,
+        "changing criteria must invalidate the cache key"
+    );
+}
+
+#[test]
+fn transient_and_sandbox_unavailable_verdicts_are_not_cached() {
+    use leaner::cache::should_cache;
+    use leaner::report::{Status, EXIT_SANDBOX_UNAVAILABLE};
+
+    assert!(should_cache(Status::Verified, 0));
+    assert!(should_cache(Status::FormallyVerified, 0));
+    assert!(should_cache(Status::Failed, 1));
+    assert!(should_cache(Status::Unsupported, 3));
+    assert!(!should_cache(Status::Error, 4));
+    assert!(!should_cache(Status::Unverified, 3));
+    assert!(!should_cache(
+        Status::Unsupported,
+        EXIT_SANDBOX_UNAVAILABLE as u8
+    ));
+}

@@ -258,6 +258,13 @@ pub fn check_candidate_with_reference(
         return report;
     }
 
+    if let Err(e) = crate::audit::check_allowed_imports(candidate_source, &request.allowed_imports)
+    {
+        report.status = Status::Failed;
+        report.reason = Some(format!("candidate rejected: {e}"));
+        return report;
+    }
+
     let reference_source = request.reference_statement.clone().unwrap_or_default();
     let (outcome, ws) = match run_comparator(request, candidate_source, &reference_source, runner) {
         Ok(v) => v,
