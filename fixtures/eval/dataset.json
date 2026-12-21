@@ -1,0 +1,56 @@
+{
+  "description": "Small evaluation dataset (PLAN.md Phase 6 / 9.5). Each task pairs a natural-language spec with a trusted reference statement (challenge), a candidate solution, and expected formal/semantic labels. Paths are relative to fixtures/.",
+  "tasks": [
+    {
+      "id": "aligned_reference_match",
+      "project": "trusted_project",
+      "spec": "For every list of natural numbers, reversing it twice returns the original list.",
+      "reference": "candidates/reference.lean",
+      "candidate": "candidates/matching_solution.lean",
+      "expect": { "compile": true, "formal": true, "semantic": "approved_by_reference" }
+    },
+    {
+      "id": "weakened_statement_must_not_align",
+      "project": "trusted_project",
+      "spec": "For every list of natural numbers, reversing it twice returns the original list.",
+      "reference": "candidates/reference.lean",
+      "candidate": "candidates/weakened_solution.lean",
+      "expect": { "compile": true, "formal": false, "semantic": "rejected_by_reference" }
+    },
+    {
+      "id": "unknown_identifier_fails_compile",
+      "project": "trusted_project",
+      "spec": "True is provable.",
+      "candidate": "candidates/unknown_ident.lean",
+      "expect": { "compile": false, "formal": false, "semantic": "not_checked" }
+    },
+    {
+      "id": "sorry_rejected_by_policy",
+      "project": "trusted_project",
+      "spec": "1 + 1 = 2.",
+      "candidate": "candidates/sorry.lean",
+      "expect": { "compile": false, "formal": false, "semantic": "not_checked" }
+    },
+    {
+      "id": "native_decide_rejected_by_policy",
+      "project": "trusted_project",
+      "spec": "2 + 2 = 4.",
+      "candidate": "candidates/native.lean",
+      "expect": { "compile": false, "formal": false, "semantic": "not_checked" }
+    },
+    {
+      "id": "formal_pass_without_reference_is_not_aligned",
+      "project": "trusted_project",
+      "spec": "True is provable.",
+      "candidate": "candidates/valid.lean",
+      "expect": { "compile": true, "formal": true, "semantic": "not_checked" }
+    },
+    {
+      "id": "custom_axiom_fails_strict_audit",
+      "project": "custom_axiom_project",
+      "spec": "1 = 1.",
+      "candidate": "candidates/custom_axiom_user.lean",
+      "expect": { "compile": true, "formal": false, "semantic": "not_checked" }
+    }
+  ]
+}

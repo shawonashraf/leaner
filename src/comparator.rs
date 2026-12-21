@@ -303,15 +303,23 @@ pub fn check_candidate_with_reference(
         });
     } else {
         report.status = Status::Failed;
-        let statement_mismatch = outcome
-            .failed_steps
-            .iter()
-            .any(|s| s.step == "compare_statements");
+        // Distinguish what actually failed: a build failure means Lean
+        // never accepted the candidate; a statement mismatch means it
+        // compiled fine but proves a different meaning. The report must
+        // not conflate the two.
+        let step_failed = |name: &str| outcome.failed_steps.iter().any(|s| s.step == name);
+        let build_failed = step_failed("build_solution") || step_failed("export_solution");
+        let axioms_failed = step_failed("check_axioms");
+        let statement_mismatch = step_failed("compare_statements");
         report.semantic_alignment = Some(if statement_mismatch {
             "rejected_by_reference".to_string()
         } else {
             "not_checked".to_string()
         });
+        if statement_mismatch && !build_failed && !axioms_failed {
+            // The formal layer passed; only the meaning was rejected.
+            report.verification_level = Some("formally_verified".to_string());
+        }
         let detail = outcome
             .failed_steps
             .iter()
@@ -325,9 +333,16 @@ pub fn check_candidate_with_reference(
         });
         report.checks = Some(crate::report::Checks {
             project_build: "passed".to_string(),
-            lean_acceptance: Some("failed".to_string()),
+            lean_acceptance: Some(if build_failed { "failed" } else { "passed" }.to_string()),
             axiom_audit: Some(crate::report::AxiomAudit {
-                result: "failed".to_string(),
+                result: if axioms_failed {
+                    "failed"
+                } else if build_failed {
+                    "not_run"
+                } else {
+                    "passed"
+                }
+                .to_string(),
                 allowed: permitted,
                 observed: Vec::new(),
             }),
