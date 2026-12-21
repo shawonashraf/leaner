@@ -38,7 +38,13 @@ jobs:
 
       - name: Install bubblewrap and enable unprivileged user namespaces
         run: |
-          sudo apt-get update
+          # GitHub's ubuntu-latest runner can carry third-party apt sources
+          # (e.g. packages.microsoft.com) that return 403 Forbidden and abort
+          # apt-get update even when Ubuntu's own mirrors succeed. Remove the
+          # Microsoft source list and tolerate unrelated third-party update
+          # errors; apt-get install still fails loudly if packages are missing.
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources
+          sudo apt-get update || true
           sudo apt-get install -y bubblewrap curl
           # Needed for lake check / lake comparator sandboxes. Placement
           # varies by Ubuntu release; ignore failures — sandbox tests skip
