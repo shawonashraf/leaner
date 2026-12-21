@@ -1,3 +1,4 @@
 /target
 .lake
 __pycache__/
+.env
