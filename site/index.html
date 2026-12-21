@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>leaner — auditable Lean 4 verification CLI</title>
-  <meta name="description" content="leaner is a small, auditable Rust CLI that verifies Lean 4 Lake projects and model-proposed candidates, emitting JSON reports with the exact evidence behind every verdict.">
+  <meta name="description" content="leaner is a small, auditable Rust CLI for the verification of Lean 4 Lake projects and model-proposed candidates, wherein every verdict is accompanied by the exact evidence upon which it rests.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,9 +12,9 @@
     <div class="wrap">
       <p class="kicker">Lean 4 · Lake · Rust</p>
       <h1>leaner</h1>
-      <p class="tagline">A small, auditable verification CLI for Lean 4 projects and
-        model-proposed candidates. Every verdict ships with the exact evidence
-        behind it.</p>
+      <p class="tagline">A small, auditable instrument for the verification of
+        Lean 4 projects and model-proposed candidates, wherein every verdict is
+        accompanied by the exact evidence upon which it rests.</p>
       <p class="principle">Lean is the judge. Any model is only a proposer.</p>
       <p class="cta">
         <a class="button" href="https://github.com/shawonashraf/leaner">View on GitHub</a>
@@ -41,38 +41,40 @@
 
     <section id="how-it-works">
       <h2>How it works</h2>
-      <p>A natural-language specification and criteria go in; a JSON report
-        with provenance, diagnostics, and axiom evidence comes out. The model
-        never decides correctness — it only proposes candidate Lean code,
-        which is then checked deterministically.</p>
+      <p>leaner occupies a deliberately narrow position between two failure
+        modes that recur in automated verification: the delegation of judgement
+        to a language model, and the conflation of distinct claims into a
+        single boolean. A natural-language specification and its criteria go
+        in; a JSON report carrying provenance, diagnostics, and axiom evidence
+        comes out. The model never decides correctness — it merely proposes
+        candidate Lean code, which is then examined deterministically.</p>
       <pre class="flow">spec + criteria → request validation → model adapter (proposer only)
         → candidate module → isolated Lean runner → diagnostics + axiom audit
         → JSON report (formal and semantic results reported separately)</pre>
-      <ul>
-        <li><strong>Formal checks are deterministic:</strong> Lake build, Lean
-          elaboration with JSON diagnostics, and a <code>#print axioms</code>
-          audit appended by the runner — never by the model.</li>
-        <li><strong>Compilation is not semantic alignment.</strong> A candidate
-          can compile and still be an unfaithful translation of the request,
-          so formal verification and natural-language conformance are separate
-          report fields.</li>
-        <li><strong>Untrusted code is an execution boundary.</strong> The
-          default mode never elaborates untrusted projects or candidates on
-          the host.</li>
-      </ul>
+      <p>Three principles govern the design. <strong>Formal checks are
+        deterministic:</strong> a Lake build, Lean elaboration with JSON
+        diagnostics, and a <code>#print axioms</code> audit appended by the
+        runner — never by the model. <strong>Compilation is not semantic
+        alignment:</strong> a candidate can compile and still be an unfaithful
+        translation of the request, so formal verification and
+        natural-language conformance are reported as separate fields.
+        <strong>Untrusted code is an execution boundary:</strong> the default
+        mode never elaborates untrusted projects or candidates on the host.</p>
     </section>
 
     <section id="quick-start">
       <h2>Quick start</h2>
-      <h3>Prerequisites</h3>
-      <ul>
-        <li>Rust (stable) and cargo</li>
-        <li><a href="https://github.com/leanprover/elan">elan</a> with the
-          pinned toolchain (<code>leanprover/lean4:v4.37.1</code>);
-          <code>lake</code> and <code>lean</code> on <code>PATH</code></li>
-        <li><code>bwrap</code> (bubblewrap) for untrusted mode — required by
-          <code>lake check</code>'s sandbox</li>
-      </ul>
+      <p>The program requires a Rust stable toolchain with cargo;
+        <a href="https://github.com/leanprover/elan">elan</a> managing the
+        pinned Lean toolchain (<code>leanprover/lean4:v4.37.1</code>, with
+        <code>lake</code> and <code>lean</code> on <code>PATH</code>); and, for
+        untrusted mode, <code>bwrap</code> (bubblewrap), which the sandbox
+        employed by <code>lake check</code> requires.</p>
+      <p>Two operations are exposed. <code>check-project</code> examines an
+        existing Lake project under an explicit policy and scope;
+        <code>formalize-and-check</code> additionally solicits candidate code
+        and subjects it to the same deterministic checks. The principal
+        configurations are as follows.</p>
       <pre><code># Trusted project: build + per-module JSON diagnostics
 leaner check-project --project /path/to/project --trust trusted --json
 
@@ -87,19 +89,23 @@ leaner formalize-and-check --project /path/to/project \
 leaner formalize-and-check --project /path/to/project \
   --spec spec.txt --candidate solution.lean --reference reference.lean \
   --trust trusted --json</code></pre>
-      <p><code>--json</code> emits exactly one JSON report object on stdout;
-        human progress goes to stderr. Generated candidates are written to a
-        temporary directory (or <code>--output-dir</code>), never into the
-        project. See the
-        <a href="https://github.com/shawonashraf/leaner#usage">README</a> for
-        the full flag list.</p>
+      <p>When <code>--json</code> is passed, exactly one JSON report object is
+        emitted on stdout and human progress is directed to stderr. Generated
+        candidates are written to a temporary directory (or
+        <code>--output-dir</code>), never into the project itself. The full
+        flag list — including <code>--criteria</code>, repeatable
+        <code>--allowed-import</code>, and <code>--output-dir</code> — is
+        documented in the
+        <a href="https://github.com/shawonashraf/leaner#usage">README</a>.</p>
     </section>
 
     <section id="verdicts">
       <h2>Verdicts, scopes, and exit codes</h2>
-      <p>Reports never collapse different kinds of success into one boolean.
-        Each carries a <code>status</code>, a <code>verified_scope</code>, and
-        a separate <code>semantic_alignment</code> field.</p>
+      <p>The report contract refuses to collapse heterogeneous claims into one
+        boolean. Every report carries a <code>status</code>, a
+        <code>verified_scope</code>, and an independent
+        <code>semantic_alignment</code> field, so that a reader can always
+        reconstruct precisely what was and was not established.</p>
       <table>
         <thead>
           <tr><th>Status</th><th>Meaning</th><th>Exit</th></tr>
@@ -114,85 +120,97 @@ leaner formalize-and-check --project /path/to/project \
           <tr><td>(invalid input)</td><td>CLI or request schema validation failure</td><td>2</td></tr>
         </tbody>
       </table>
-      <p><code>verified_scope</code> is one of <code>build_only</code>,
-        <code>formal_only</code>, <code>sandboxed_project_check</code>,
-        <code>sandboxed_formal_only</code>, <code>reference_equivalence</code>,
-        <code>human_approved</code>. A build-only pass never claims
+      <p>The <code>verified_scope</code> field takes one of six values —
+        <code>build_only</code>, <code>formal_only</code>,
+        <code>sandboxed_project_check</code>, <code>sandboxed_formal_only</code>,
+        <code>reference_equivalence</code>, <code>human_approved</code> — and
+        <code>semantic_alignment</code> one of four: <code>not_checked</code>,
+        <code>approved_by_reference</code>, <code>rejected_by_reference</code>,
+        <code>approved_by_human</code>. The disciplinary force of this
+        separation is straightforward: a build-only pass never claims
         theorem-level verification, and a formal pass never claims
         natural-language conformance.</p>
     </section>
 
     <section id="trust">
       <h2>Trust modes</h2>
-      <ul>
-        <li><strong><code>untrusted</code> (default):</strong> project code is
-          never built or elaborated on the host. <code>check-project</code>
-          runs <code>lake check</code>, which builds inside a bwrap sandbox
-          (read-only root, tmpfs over home directories, cleared environment,
-          network isolation, <code>--die-with-parent</code>) and replays the
-          export through the Lean kernel with a standard-axiom check. The
-          <code>--inadvisably-no-sandbox</code> fallback is never passed.</li>
-        <li><strong><code>trusted</code>:</strong> explicit caller approval to
-          run project code on the host. Subprocesses still get a scrubbed
-          environment, their own process group, wall-clock timeouts that kill
-          the whole group, and capped output capture. A <code>--candidate</code>
-          file also runs on the host <em>unless</em> <code>--reference</code>
-          is given — then <code>lake comparator</code> builds the candidate
-          inside its bwrap sandbox.</li>
-        <li><strong><code>auto</code>:</strong> same as <code>untrusted</code>;
-          never falls back to host execution.</li>
-      </ul>
-      <p>Validated against malicious fixtures: an <code>initialize</code> block
-        that wrote a host marker under plain <code>lake build</code> wrote
-        nothing under the sandboxed path, and a malicious
-        <code>lakefile.lean</code> was never evaluated on the host.</p>
-      <p>To keep the real host unaffected even for trusted-mode runs, run
-        <code>leaner</code> itself inside a Docker sandbox (e.g. Docker's
-        <code>sbx</code> CLI) — see the
+      <p>The trust model distinguishes three modes, differentiated by what the
+        caller is willing to assert about the code under examination.</p>
+      <p>In <strong><code>untrusted</code> mode</strong> — the default —
+        project code is never built or elaborated on the host.
+        <code>check-project</code> runs <code>lake check</code>, which builds
+        inside a bwrap sandbox (read-only root, tmpfs over home directories,
+        cleared environment, network isolation, <code>--die-with-parent</code>)
+        and then replays the export through the Lean kernel under a
+        standard-axiom check. The <code>--inadvisably-no-sandbox</code>
+        fallback is never passed.</p>
+      <p>In <strong><code>trusted</code> mode</strong> the caller explicitly
+        approves host execution of project code. Subprocesses nevertheless
+        receive a scrubbed environment, their own process group, wall-clock
+        timeouts that kill the whole group, and capped output capture. The
+        precise locus of execution deserves careful statement: the project
+        always runs on the host in this mode, and a <code>--candidate</code>
+        file also runs on the host <em>unless</em> <code>--reference</code>
+        is given — then <code>lake comparator</code> builds the candidate
+        inside its bwrap sandbox. In <strong><code>auto</code> mode</strong>
+        the behaviour is identical to <code>untrusted</code>; the mode never
+        falls back to host execution.</p>
+      <p>These claims are validated against malicious fixtures: an
+        <code>initialize</code> block that wrote a host marker under plain
+        <code>lake build</code> wrote nothing under the sandboxed path, and a
+        malicious <code>lakefile.lean</code> was never evaluated on the host.
+        Should the real host need to remain unaffected even for trusted-mode
+        runs, the remedy is to run <code>leaner</code> itself inside a Docker
+        sandbox (e.g. Docker's <code>sbx</code> CLI) — see the
         <a href="https://github.com/shawonashraf/leaner#keeping-the-host-unaffected-recommended-docker-sbx-sandbox">README</a>.</p>
     </section>
 
     <section id="semantic">
       <h2>Semantic alignment is not automatic</h2>
-      <p>Without <code>--reference</code> or <code>--human-approval</code>,
-        <code>semantic_alignment</code> is <code>not_checked</code> and the
-        best achievable status for a generated candidate is
-        <code>formally_verified</code> with <code>verified_scope:
-        formal_only</code>.</p>
-      <ul>
-        <li><strong>Reference-based:</strong> <code>--reference</code> supplies
-          trusted reference statements; <code>lake comparator</code>
-          establishes that every named candidate theorem proves the same
-          statement, uses no axiom outside the permitted list, and is accepted
-          by the kernel — with the candidate's build inside its sandbox. A
-          candidate that compiles but weakens the statement is rejected (verified
-          by test).</li>
-        <li><strong>Human approval:</strong> <code>--human-approval</code>
-          records a caller-asserted approval and upgrades a formal pass to
-          <code>verified</code>. It never rescues a formal failure, and a
-          model-generated token must never be accepted.</li>
-      </ul>
+      <p>Two mechanisms exist by which a formal result may be elevated to a
+        semantic claim, and both are deliberately external to the program's
+        own judgement. Without either, <code>semantic_alignment</code> is
+        <code>not_checked</code> and the best achievable status for a generated
+        candidate is <code>formally_verified</code> with
+        <code>verified_scope: formal_only</code>.</p>
+      <p>The first is <strong>reference-based alignment</strong>. The
+        <code>--reference</code> flag supplies trusted reference statements;
+        <code>lake comparator</code> establishes that every named candidate
+        theorem proves the same statement, uses no axiom outside the permitted
+        list, and is accepted by the kernel — with the candidate's build
+        executed inside its sandbox. A candidate that compiles but weakens the
+        statement is rejected (verified by test). The comparator proves
+        equivalence to the reference <em>as written down</em>, not that the
+        reference captures the intended meaning.</p>
+      <p>The second is <strong>human approval</strong>. The
+        <code>--human-approval</code> flag records a caller-asserted approval
+        and upgrades a formal pass to <code>verified</code>. It never rescues
+        a formal failure; the program cannot verify the reviewer's judgement,
+        and a model-generated token must never be accepted as one.</p>
     </section>
 
     <section id="example">
       <h2>Example: verifying a PyTorch workload</h2>
-      <p><a href="https://github.com/shawonashraf/leaner/tree/main/examples/pytorch_mlp">examples/pytorch_mlp</a>
-        verifies the shape propositions of a 2-layer MLP (784 → 128 → 10).
-        The shapes are extracted <strong>statically</strong> — AST parsing
-        only, the Python is never executed — modeled as a Lean shape IR, and
-        checked by Lean. A negative control shows that a candidate which
-        compiles but states different shapes is rejected.</p>
-      <p>Walkthrough with real captured output:
+      <p>The worked example in
+        <a href="https://github.com/shawonashraf/leaner/tree/main/examples/pytorch_mlp">examples/pytorch_mlp</a>
+        concerns a PyTorch two-layer MLP (784 → 128 → 10). Its shape
+        propositions are extracted <strong>statically</strong> — AST parsing
+        only, the Python never executed — modeled as a Lean shape IR, and
+        checked by Lean. A negative control demonstrates that a candidate
+        which compiles but states different shapes is rejected. The
+        walkthrough, with real captured output, appears in
         <a href="https://github.com/shawonashraf/leaner/blob/main/docs/pytorch-mlp-example.md">docs/pytorch-mlp-example.md</a>.</p>
     </section>
 
     <section id="eval">
       <h2>Evaluation dataset</h2>
-      <p><a href="https://github.com/shawonashraf/leaner/blob/main/fixtures/eval/dataset.json">fixtures/eval/dataset.json</a>
-        pairs natural-language specs with trusted reference statements,
-        candidates, and expected labels. The metrics are reported
-        <strong>separately</strong> — never a single accuracy number.
-        Observed on the pinned toolchain:</p>
+      <p>The file
+        <a href="https://github.com/shawonashraf/leaner/blob/main/fixtures/eval/dataset.json">fixtures/eval/dataset.json</a>
+        pairs natural-language specifications with trusted reference
+        statements, candidates, and expected labels. The metrics are reported
+        <strong>separately</strong>, on the conviction that a single accuracy
+        number would hide precisely the distinctions this project exists to
+        preserve. Observed on the pinned toolchain:</p>
       <table>
         <thead>
           <tr><th>Metric</th><th>Value</th></tr>
@@ -210,23 +228,20 @@ leaner formalize-and-check --project /path/to/project \
 
     <section id="limits">
       <h2>Limitations</h2>
-      <ul>
-        <li><strong>Trusted mode executes on the host machine.</strong> Run
-          <code>leaner</code> itself in a Docker sandbox to keep the real host
-          unaffected.</li>
-        <li><strong>Semantic alignment is not automatic.</strong> Reference
-          equivalence covers the statement as written down; human approval is
-          caller-asserted.</li>
-        <li>The candidate denylist is defense in depth, not a security
-          boundary; imported code and macros can hide behavior a text scan
-          does not reveal.</li>
-        <li>Untrusted model-driven formalization (repair loop inside the
-          sandbox) is not implemented; untrusted mode accepts
-          <code>--candidate</code> files only.</li>
-        <li>Declaration extraction is syntactic and conservative; ambiguous
-          candidates fail closed.</li>
-        <li>Linux x86_64, Lean v4.37.1 only; other toolchains are untested.</li>
-      </ul>
+      <p>Several limitations bound what the program's reports can honestly
+        claim, and they are stated so that no reader must infer them.</p>
+      <p><strong>Trusted mode executes on the host machine.</strong> Run
+        <code>leaner</code> itself in a Docker sandbox to keep the real host
+        unaffected. <strong>Semantic alignment is not automatic.</strong>
+        Reference equivalence covers the statement as written down; human
+        approval is caller-asserted. The candidate denylist is defense in
+        depth, not a security boundary; imported code and macros can hide
+        behavior a text scan does not reveal. Untrusted model-driven
+        formalization (a repair loop inside the sandbox) is not implemented;
+        untrusted mode accepts <code>--candidate</code> files only.
+        Declaration extraction is syntactic and conservative, so ambiguous
+        candidates fail closed. The program targets Linux x86_64 with Lean
+        v4.37.1 only; other toolchains are untested.</p>
     </section>
 
     <section id="docs">
